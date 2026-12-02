@@ -25,7 +25,9 @@ export async function server2ResolveHandler(context: Context): Promise<Response>
       return context.json(fail("Stream not found on aniwaves.tv", 404), 404);
     }
 
-    const embedUrl = `/api/server2/player?u=${encodeURIComponent(result.embedUrl)}`;
+    const embedUrl = result.embedUrl.includes("vhscdn.to")
+      ? `/api/server2/player?u=${encodeURIComponent(result.embedUrl)}`
+      : result.embedUrl;
     return context.json(
       ok(
         {
