@@ -1561,6 +1561,7 @@
                       src={animixUrl}
                       title="{animeTitle} - {episodeLabel}"
                       class="h-full w-full border-0"
+                      referrerpolicy="no-referrer"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                       allowfullscreen
                       onload={() => {
