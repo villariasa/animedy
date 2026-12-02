@@ -2,12 +2,13 @@ import type { PagesFunction } from "../../_lib/types";
 
 export const onRequestGet: PagesFunction = async ({ request, params }) => {
   const rawPath = Array.isArray(params.path) ? params.path.join("/") : (params.path ?? "");
-  if (!rawPath) {
+  const cleanPath = rawPath.replace(/^assets\//, "");
+  if (!cleanPath) {
     return new Response("Not found", { status: 404 });
   }
 
   const url = new URL(request.url);
-  const targetUrl = `https://mfw09.org/assets/${rawPath}${url.search}`;
+  const targetUrl = `https://mfw09.org/assets/${cleanPath}${url.search}`;
 
   const res = await fetch(targetUrl, {
     headers: {
