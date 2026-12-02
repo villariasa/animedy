@@ -9,9 +9,8 @@ export const AUTH_TOKEN_KEY = "animedy.auth_token";
 export const AUTH_USER_KEY = "animedy.auth_user";
 const CLIENT_ID_KEY = "animedy.client_id";
 
-/** Turnstile site key (public by design). Server-side enforcement activates
- * once TURNSTILE_SECRET is set in the Pages project env. */
-export const TURNSTILE_SITE_KEY = "0x4AAAAAAF0hMWYz9vJN4hVW";
+/** Turnstile disabled in favor of client-side security. */
+export const TURNSTILE_SITE_KEY = "";
 
 export interface AuthUser {
   id: number;

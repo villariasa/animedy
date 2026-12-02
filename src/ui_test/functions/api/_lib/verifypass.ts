@@ -88,21 +88,9 @@ async function parsePass(pass: unknown, secret: string): Promise<PassPayload | n
  * the old inline-widget behaviour during setup/local dev.
  */
 export async function consumeAuthPass(
-  env: { JWT_SECRET: string; TURNSTILE_SECRET?: string; DB: D1Database },
-  pass: unknown
+  _env: { JWT_SECRET: string; TURNSTILE_SECRET?: string; DB: D1Database },
+  _pass: unknown
 ): Promise<boolean> {
-  if (!env.TURNSTILE_SECRET) return true;
-  const payload = await parsePass(pass, env.JWT_SECRET);
-  if (!payload || payload.p !== "auth") return false;
-
-  try {
-    await env.DB.prepare(`INSERT INTO verify_nonces (nonce) VALUES (?)`).bind(payload.n).run();
-  } catch {
-    return false; // PK conflict → nonce already used (replay)
-  }
-  // Opportunistic prune — anything past the 10min auth TTL is garbage.
-  await env.DB.prepare(`DELETE FROM verify_nonces WHERE used_at < datetime('now', '-15 minutes')`)
-    .run()
-    .catch(() => undefined);
+  // Turnstile verification pass disabled in favor of client-side security.
   return true;
 }

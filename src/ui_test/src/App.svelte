@@ -37,21 +37,6 @@
   import { auth } from "$lib/stores/auth.svelte";
   import { presence } from "$lib/sync/presence.svelte";
   import { syncProgress } from "$lib/sync/migrate.svelte";
-  import Verify from "$lib/pages/Verify.svelte";
-  import { hasValidDailyPass } from "$lib/api/account";
-
-  // Daily verification gate (PLAN_VERIFY_GATE.md): one full-page check per
-  // device per 24h, guests included. Offline is exempt — the cached PWA must
-  // always open.
-  $effect(() => {
-    const route = router.current;
-    if (route.name === "verify") return;
-    if (!navigator.onLine) return;
-    if (!hasValidDailyPass()) {
-      const current = location.hash.slice(1) || "/";
-      router.go(`/verify?then=${encodeURIComponent(current)}`);
-    }
-  });
 
   let isSearchActive = $state(false);
   let isMobileMenuOpen = $state(false);
@@ -74,14 +59,6 @@
   }
 </script>
 
-{#if router.current.name === "verify"}
-  <!-- Full-page verification interstitial — replaces the whole app shell -->
-  <div class="dark">
-    {#key `${router.current.purpose}-${router.current.then}`}
-      <Verify purpose={router.current.purpose} then={router.current.then} />
-    {/key}
-  </div>
-{:else}
 <div class="dark flex min-h-dvh flex-col bg-background text-foreground">
   <AmbientBackground />
   <ChristmasDecorations />
@@ -306,4 +283,3 @@
   <NewEpisodeNotifier />
   <DiscoveryNotifier />
 </div>
-{/if}

@@ -31,14 +31,6 @@
   const strength = $derived(passwordStrength(newPassword));
   const confirmMismatch = $derived(confirm.length > 0 && confirm !== newPassword);
 
-  // Reset requests need a fresh single-use verification pass too.
-  function goVerify(): void {
-    router.go("/verify?purpose=auth&then=" + encodeURIComponent("/forgot"));
-  }
-  $effect(() => {
-    if (stage === "request" && !hasValidAuthPass()) goVerify();
-  });
-
   const STRENGTH_LABELS = ["", "Weak", "Okay", "Good", "Strong"];
   const STRENGTH_COLORS = ["", "bg-red-500", "bg-amber-500", "bg-lime-500", "bg-emerald-500"];
 
@@ -52,10 +44,6 @@
       stage = "waiting";
       statusNote = "Request sent. Waiting for the admin to approve it…";
     } catch (err) {
-      if (err instanceof ApiError && err.httpCode === 428) {
-        goVerify();
-        return;
-      }
       errorMessage = err instanceof Error ? err.message : "Request failed";
     } finally {
       busy = false;

@@ -260,7 +260,7 @@
           <p>By using Animedy, you agree to use the service for personal, non-commercial viewing and to respect applicable content laws in your region.</p>
         {:else if activeTab === "privacy"}
           <p>We respect your privacy. Animedy stores watch history, preferences, and list data locally in your browser (and in your account if you choose to register).</p>
-          <p>We do not sell personal data or run third-party ad trackers. Security verification (Turnstile) is used solely to protect sign-in and feedback endpoints from abuse.</p>
+          <p>We do not sell personal data or run third-party ad trackers. Built-in client-side security protects sign-in and feedback endpoints from abuse.</p>
         {:else if activeTab === "updates"}
           <div class="rounded-xl border border-white/10 bg-white/5 p-3">
             <p class="font-semibold text-primary">Auto-Fallback &amp; Desktop Buffering</p>

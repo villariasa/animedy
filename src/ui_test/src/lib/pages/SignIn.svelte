@@ -1,8 +1,6 @@
 <script lang="ts">
   import { auth } from "$lib/stores/auth.svelte";
   import { router } from "$lib/router.svelte";
-  import { hasValidAuthPass } from "$lib/api/account";
-  import { ApiError } from "$lib/api/client";
   import Icon from "$lib/components/Icon.svelte";
 
   let identifier = $state("");
@@ -10,15 +8,6 @@
   let showPassword = $state(false);
   let submitting = $state(false);
   let errorMessage = $state("");
-
-  // Every attempt needs a fresh single-use verification pass — arriving
-  // without one detours through the full-page #/verify check first.
-  function goVerify(): void {
-    router.go("/verify?purpose=auth&then=" + encodeURIComponent("/signin"));
-  }
-  $effect(() => {
-    if (!hasValidAuthPass()) goVerify();
-  });
 
   async function submit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -29,10 +18,6 @@
       await auth.login({ email: identifier, password });
       router.go("/");
     } catch (err) {
-      if (err instanceof ApiError && err.httpCode === 428) {
-        goVerify();
-        return;
-      }
       errorMessage = err instanceof Error ? err.message : "Sign in failed";
     } finally {
       submitting = false;

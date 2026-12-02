@@ -16,14 +16,6 @@
   let usernameStatus = $state<"idle" | "checking" | "available" | "taken">("idle");
   let checkTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // Sign-up needs a fresh single-use verification pass, same as sign-in.
-  function goVerify(): void {
-    router.go("/verify?purpose=auth&then=" + encodeURIComponent("/signup"));
-  }
-  $effect(() => {
-    if (!hasValidAuthPass()) goVerify();
-  });
-
   const usernameValid = $derived(USERNAME_RE.test(username));
   const passwordProblem = $derived(password ? passwordProblems(password) : null);
   const strength = $derived(passwordStrength(password));
@@ -65,10 +57,6 @@
       await auth.register({ email, username, password });
       router.go("/");
     } catch (err) {
-      if (err instanceof ApiError && err.httpCode === 428) {
-        goVerify();
-        return;
-      }
       errorMessage = err instanceof Error ? err.message : "Sign up failed";
     } finally {
       submitting = false;
