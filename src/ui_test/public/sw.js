@@ -1,7 +1,7 @@
 /* Animedy service worker — offline app-shell caching.
  * API responses are POST-only and are NOT cached here; offline data
  * lives in the IndexedDB layer (T5.7). */
-const CACHE_NAME = "animedy-shell-v2";
+const CACHE_NAME = "animedy-shell-v3";
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -40,23 +40,28 @@ self.addEventListener("fetch", (event) => {
     if (request.mode === "navigate") {
       // Network-first for navigations, fall back to cached shell when offline.
       event.respondWith(
-        fetch(request)
+        fetch(request, { cache: "no-store" })
           .then((response) => {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+            if (response.ok) {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
+            }
             return response;
           })
           .catch(() => caches.match("/"))
       );
     } else {
-      // Cache-first for static assets.
+      // Cache-first for static assets; never cache HTML fallback responses under asset URLs.
       event.respondWith(
         caches.match(request).then(
           (cached) =>
             cached ??
             fetch(request).then((response) => {
-              const copy = response.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+              const ct = response.headers.get("content-type") || "";
+              if (response.ok && (!url.pathname.startsWith("/assets/") || !ct.includes("text/html"))) {
+                const copy = response.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+              }
               return response;
             })
         )
