@@ -39,7 +39,9 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
     }
 
     let html = await upstreamRes.text();
-    const origin = new URL(targetUrl).origin;
+    const parsedTarget = new URL(targetUrl);
+    const origin = parsedTarget.origin;
+    const targetPath = parsedTarget.pathname + parsedTarget.search;
 
     // 1. Strip external ad network scripts & tracking loaders
     html = html.replace(
@@ -94,6 +96,18 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
     </style>
     <script>
       (function() {
+        var TARGET_ORIGIN = ${JSON.stringify(origin)};
+        var TARGET_PATH = ${JSON.stringify(targetPath)};
+        try {
+          history.replaceState(null, '', TARGET_PATH);
+        } catch(e) {}
+        try {
+          Object.defineProperty(document, 'referrer', {
+            get: function() { return 'https://aniwaves.tv/'; },
+            configurable: true
+          });
+        } catch(e) {}
+
         var dummyWin = {
           closed: false,
           close: function() { this.closed = true; },
@@ -141,11 +155,40 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
         window.addEventListener('mousedown', interceptClickHijack, true);
         window.addEventListener('pointerdown', interceptClickHijack, true);
 
+        function rewriteToProxy(u) {
+          if (typeof u !== 'string') return u;
+          if (u.indexOf('/api/server2/') !== -1) return u;
+          if (u.indexOf('/api/') === 0) {
+            return '/api/server2/proxy?u=' + encodeURIComponent(TARGET_ORIGIN + u);
+          }
+          if (u.indexOf(TARGET_ORIGIN + '/api/') === 0) {
+            return '/api/server2/proxy?u=' + encodeURIComponent(u);
+          }
+          if (u.indexOf(location.origin + '/api/') === 0) {
+            var rel = u.slice(location.origin.length);
+            return '/api/server2/proxy?u=' + encodeURIComponent(TARGET_ORIGIN + rel);
+          }
+          return u;
+        }
+
+        function scrubDomain(str) {
+          if (typeof str !== 'string') return str;
+          return str
+            .replace(/animedy\\.villarias\\.dev/gi, 'aniwaves.tv')
+            .replace(/[a-z0-9-]+\\.animedy\\.pages\\.dev/gi, 'aniwaves.tv');
+        }
+
         if (window.fetch) {
           var origFetch = window.fetch;
-          window.fetch = function(input) {
+          window.fetch = function(input, init) {
             var u = typeof input === 'string' ? input : (input && input.url) || '';
             if (isAdUrl(u)) return Promise.resolve(new Response('', { status: 200 }));
+            var proxied = rewriteToProxy(u);
+            if (proxied !== u) {
+              var nextInit = init ? Object.assign({}, init) : {};
+              if (typeof nextInit.body === 'string') nextInit.body = scrubDomain(nextInit.body);
+              return origFetch.call(this, proxied, nextInit);
+            }
             return origFetch.apply(this, arguments);
           };
         }
@@ -153,11 +196,17 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
           var origOpen = XMLHttpRequest.prototype.open;
           XMLHttpRequest.prototype.open = function(method, url) {
             if (isAdUrl(url)) { this._blockedAd = true; return; }
-            return origOpen.apply(this, arguments);
+            var proxied = rewriteToProxy(url);
+            var args = Array.prototype.slice.call(arguments);
+            args[1] = proxied;
+            return origOpen.apply(this, args);
           };
           var origSend = XMLHttpRequest.prototype.send;
-          XMLHttpRequest.prototype.send = function() {
+          XMLHttpRequest.prototype.send = function(body) {
             if (this._blockedAd) return;
+            if (typeof body === 'string') {
+              return origSend.call(this, scrubDomain(body));
+            }
             return origSend.apply(this, arguments);
           };
         }

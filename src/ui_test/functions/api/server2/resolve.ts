@@ -205,7 +205,7 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
           }
           return ok(
             {
-              embed_url: embedUrl,
+              embed_url: `/api/server2/player?u=${encodeURIComponent(embedUrl)}`,
               raw_stream: embedUrl,
               server_name: srv.name,
             },
