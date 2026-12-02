@@ -1,4 +1,4 @@
-import type { PagesFunction } from "../api/_lib/types";
+import type { PagesFunction } from "../../_lib/types";
 
 export const onRequestGet: PagesFunction = async ({ request, params }) => {
   const rawPath = Array.isArray(params.path) ? params.path.join("/") : (params.path ?? "");
