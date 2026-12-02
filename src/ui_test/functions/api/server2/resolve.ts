@@ -38,61 +38,76 @@ function scoreMatch(candidateTitles: string[], targetTitles: string[]): number {
   return best;
 }
 
-async function searchAniwavesId(titles: string[]): Promise<string | null> {
+const ANIWAVES_ORIGINS = [
+  "https://aniwaves.tv",
+  "https://lite.aniwaves.tv",
+  "https://aniwaves.si",
+];
+
+async function searchAniwavesId(
+  titles: string[],
+): Promise<{ id: string | null; origin: string; debug: string }> {
   const validTitles = [...new Set(titles.filter((t) => Boolean(t && t.trim())))];
-  if (validTitles.length === 0) return null;
+  if (validTitles.length === 0) return { id: null, origin: ANIWAVES_ORIGINS[0]!, debug: "no-titles" };
 
   let bestId: string | null = null;
+  let bestOrigin = ANIWAVES_ORIGINS[0]!;
   let bestScore = 0;
+  const statuses: string[] = [];
 
-  for (const rawTitle of validTitles.slice(0, 3)) {
-    const clean = rawTitle.replace(/[:!?]/g, " ").replace(/\s+/g, " ").trim();
-    if (!clean) continue;
+  for (const baseOrigin of ANIWAVES_ORIGINS) {
+    for (const rawTitle of validTitles.slice(0, 2)) {
+      const clean = rawTitle.replace(/[:!?]/g, " ").replace(/\s+/g, " ").trim();
+      if (!clean) continue;
 
-    try {
-      const res = await fetch(
-        `https://aniwaves.tv/ajax/anime/search?keyword=${encodeURIComponent(clean)}`,
-        {
-          headers: {
-            "User-Agent": USER_AGENT,
-            "X-Requested-With": "XMLHttpRequest",
-            Referer: "https://aniwaves.tv/",
+      try {
+        const res = await fetch(
+          `${baseOrigin}/ajax/anime/search?keyword=${encodeURIComponent(clean)}`,
+          {
+            headers: {
+              "User-Agent": USER_AGENT,
+              "X-Requested-With": "XMLHttpRequest",
+              Referer: `${baseOrigin}/`,
+            },
           },
-        },
-      );
-      if (!res.ok) continue;
-
-      const data = (await res.json()) as { status?: number; result?: { html?: string } };
-      const html = data.result?.html;
-      if (!html) continue;
-
-      const itemRegex =
-        /<a[^>]*class=["'][^"']*\bitem\b[^"']*["'][^>]*href=["']\/watch\/[^"']*-(\d+)["'][^>]*>([\s\S]*?)<\/a>/gi;
-      let match: RegExpExecArray | null;
-      while ((match = itemRegex.exec(html)) !== null) {
-        const id = match[1];
-        const inner = match[2] ?? "";
-        if (!id) continue;
-
-        const nameMatch = inner.match(
-          /<div[^>]*class=["'][^"']*d-title[^"']*["'][^>]*data-jp=["']([^"']*)["'][^>]*>([^<]*)<\/div>/i,
         );
-        const candidates = [nameMatch?.[1] ?? "", nameMatch?.[2] ?? ""].filter(Boolean);
-        const score = scoreMatch(candidates, validTitles);
+        statuses.push(`${new URL(baseOrigin).host}:${res.status}`);
+        if (!res.ok) continue;
 
-        if (score > bestScore) {
-          bestScore = score;
-          bestId = id;
+        const data = (await res.json()) as { status?: number; result?: { html?: string } };
+        const html = data.result?.html;
+        if (!html) continue;
+
+        const itemRegex =
+          /<a[^>]*class=["'][^"']*\bitem\b[^"']*["'][^>]*href=["']\/watch\/[^"']*-(\d+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+        let match: RegExpExecArray | null;
+        while ((match = itemRegex.exec(html)) !== null) {
+          const id = match[1];
+          const inner = match[2] ?? "";
+          if (!id) continue;
+
+          const nameMatch = inner.match(
+            /<div[^>]*class=["'][^"']*d-title[^"']*["'][^>]*data-jp=["']([^"']*)["'][^>]*>([^<]*)<\/div>/i,
+          );
+          const candidates = [nameMatch?.[1] ?? "", nameMatch?.[2] ?? ""].filter(Boolean);
+          const score = scoreMatch(candidates, validTitles);
+
+          if (score > bestScore) {
+            bestScore = score;
+            bestId = id;
+            bestOrigin = baseOrigin;
+          }
         }
-      }
 
-      if (bestScore >= 90 && bestId) break;
-    } catch {
-      // ignore network/parse errors on individual queries
+        if (bestScore >= 90 && bestId) break;
+      } catch {
+        // ignore network/parse errors on individual queries
+      }
     }
+    if (bestId) break;
   }
 
-  return bestId;
+  return { id: bestId, origin: bestOrigin, debug: statuses.join(",") || "no-match" };
 }
 
 export const onRequestPost: PagesFunction = async ({ request }) => {
@@ -112,18 +127,20 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
       return fail("Invalid request body", 422);
     }
 
-    const aniwavesId = await searchAniwavesId(titles);
+    const searchRes = await searchAniwavesId(titles);
+    const aniwavesId = searchRes.id;
+    const baseOrigin = searchRes.origin;
     if (!aniwavesId) {
-      return fail("Stream not found on aniwaves.tv", 404);
+      return fail(`Stream not found on aniwaves.tv (${searchRes.debug})`, 404);
     }
 
     const serverListRes = await fetch(
-      `https://aniwaves.tv/ajax/server/list?servers=${encodeURIComponent(aniwavesId)}&eps=${encodeURIComponent(String(episodeNumber))}`,
+      `${baseOrigin}/ajax/server/list?servers=${encodeURIComponent(aniwavesId)}&eps=${encodeURIComponent(String(episodeNumber))}`,
       {
         headers: {
           "User-Agent": USER_AGENT,
           "X-Requested-With": "XMLHttpRequest",
-          Referer: `https://aniwaves.tv/watch/${aniwavesId}/ep-${episodeNumber}`,
+          Referer: `${baseOrigin}/watch/${aniwavesId}/ep-${episodeNumber}`,
         },
       },
     );
@@ -150,22 +167,24 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
       return fail("No servers available on aniwaves.tv", 404);
     }
 
-    const priority = ["datsav", "vidplay", "mycloud", "filemoon"];
+    const priority = ["byfms", "dghg", "filemoon", "datsav", "vidplay", "mycloud"];
     servers.sort((a, b) => {
       const ia = priority.indexOf(a.name.toLowerCase());
       const ib = priority.indexOf(b.name.toLowerCase());
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
+    let fallbackVhscdn: { embedUrl: string; serverName: string } | null = null;
+
     for (const srv of servers) {
       try {
         const srcRes = await fetch(
-          `https://aniwaves.tv/ajax/sources?id=${encodeURIComponent(srv.linkId)}`,
+          `${baseOrigin}/ajax/sources?id=${encodeURIComponent(srv.linkId)}`,
           {
             headers: {
               "User-Agent": USER_AGENT,
               "X-Requested-With": "XMLHttpRequest",
-              Referer: `https://aniwaves.tv/watch/${aniwavesId}/ep-${episodeNumber}`,
+              Referer: `${baseOrigin}/watch/${aniwavesId}/ep-${episodeNumber}`,
             },
           },
         );
@@ -177,6 +196,13 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
         };
         const embedUrl = srcJson.result?.url;
         if (embedUrl && embedUrl.startsWith("http")) {
+          // vhscdn.to often returns 502 from Cloudflare Workers; prefer non-vhscdn hosts
+          if (embedUrl.includes("vhscdn.to")) {
+            if (!fallbackVhscdn) {
+              fallbackVhscdn = { embedUrl, serverName: srv.name };
+            }
+            continue;
+          }
           return ok(
             {
               embed_url: `/api/server2/player?u=${encodeURIComponent(embedUrl)}`,
@@ -189,6 +215,17 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
       } catch {
         // try next server
       }
+    }
+
+    if (fallbackVhscdn) {
+      return ok(
+        {
+          embed_url: `/api/server2/player?u=${encodeURIComponent(fallbackVhscdn.embedUrl)}`,
+          raw_stream: fallbackVhscdn.embedUrl,
+          server_name: fallbackVhscdn.serverName,
+        },
+        "aniwaves stream resolved",
+      );
     }
 
     return fail("Stream not found on aniwaves.tv", 404);

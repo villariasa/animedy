@@ -151,8 +151,8 @@ export async function resolveServer2Stream(
 
   if (servers.length === 0) return null;
 
-  // Prefer DatSaV / Vidplay / MyCloud first
-  const priority = ["datsav", "vidplay", "mycloud", "filemoon"];
+  // Prefer BYFMS / DGHG / Filemoon / DatSaV / Vidplay / MyCloud
+  const priority = ["byfms", "dghg", "filemoon", "datsav", "vidplay", "mycloud"];
   servers.sort((a, b) => {
     const ia = priority.indexOf(a.name.toLowerCase());
     const ib = priority.indexOf(b.name.toLowerCase());

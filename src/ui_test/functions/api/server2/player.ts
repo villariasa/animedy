@@ -8,16 +8,34 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
   }
 
   try {
-    const upstreamRes = await fetch(targetUrl, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        Referer: "https://aniwaves.tv/",
-      },
-    });
+    const referers = [
+      "https://lite.aniwaves.tv/",
+      "https://aniwaves.si/",
+      "https://aniwaves.tv/",
+      new URL(targetUrl).origin + "/",
+    ];
+    let upstreamRes: Response | null = null;
+    let lastStatus = 0;
 
-    if (!upstreamRes.ok) {
-      return new Response("Failed to load player from upstream provider", { status: 502 });
+    for (const ref of referers) {
+      const res = await fetch(targetUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Referer: ref,
+        },
+      });
+      lastStatus = res.status;
+      if (res.ok) {
+        upstreamRes = res;
+        break;
+      }
+    }
+
+    if (!upstreamRes) {
+      return new Response(`Failed to load player from upstream provider (${lastStatus})`, {
+        status: 502,
+      });
     }
 
     let html = await upstreamRes.text();
