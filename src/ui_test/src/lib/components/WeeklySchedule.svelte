@@ -215,7 +215,7 @@
       </div>
     {:else}
       <ul class="divide-y divide-border/30">
-        {#each visibleItems as item (item.id)}
+        {#each visibleItems as item, idx (`${item.id}-${idx}`)}
           {@const { text, isReleased } = formatCountdown(item.airing_at, nowTimestamp)}
           <li class="group flex items-center justify-between gap-3 py-2 px-2 rounded-lg transition-colors hover:bg-accent/40">
             <!-- Left: Countdown / Released Tag -->

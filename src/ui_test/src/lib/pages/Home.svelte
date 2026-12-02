@@ -493,7 +493,7 @@
         <p class="text-sm text-destructive">{searchError}</p>
       {:else if results.length > 0}
         <ul class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-          {#each results as item (item.anime_id)}
+          {#each results as item, idx (`${item.anime_id}-${idx}`)}
             <li class="cv-card">
               <button
                 type="button"
@@ -657,7 +657,7 @@
           </p>
         {:else}
           <ul class="grid {activeTab === 'latest_release' ? 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-5'} gap-4">
-            {#each curatedItems as item, index (item.anime_id)}
+            {#each curatedItems as item, index (`${item.anime_id}-${index}`)}
               {@const isLatest = activeTab === 'latest_release'}
               {@const previewImg = isLatest ? (item.episode_thumbnail || item.banner_image || item.cover_image) : item.cover_image}
               {@const dayTag = getReleaseDayTag(item.airing_at)}
@@ -928,7 +928,7 @@
             <p class="py-4 text-center text-xs text-destructive">{rankingError}</p>
           {:else}
             <ol class="flex flex-col gap-2.5">
-              {#each rankingItems as item, idx (item.anime_id)}
+              {#each rankingItems as item, idx (`${item.anime_id}-${idx}`)}
                 <li>
                   <button
                     type="button"

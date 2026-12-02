@@ -265,7 +265,7 @@
         aria-label="Subtitles"
       >
         <option value="">Subs off</option>
-        {#each subtitles as sub (sub.lang)}
+        {#each subtitles as sub, idx (`${sub.lang}-${idx}`)}
           <option value={sub.lang}>{sub.label}</option>
         {/each}
       </select>

@@ -333,7 +333,7 @@
           Suggestions ({results.length})
         </div>
         <ul class="flex flex-col gap-0.5">
-          {#each results as item, index (item.anime_id)}
+          {#each results as item, index (`${item.anime_id}-${index}`)}
             <li>
               <button
                 type="button"

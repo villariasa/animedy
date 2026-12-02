@@ -620,7 +620,7 @@
     onended={() => onended?.()}
     onclick={togglePlay}
   >
-    {#each subtitles as sub (sub.lang)}
+    {#each subtitles as sub, idx (`${sub.lang}-${idx}`)}
       <track kind="subtitles" src={sub.url} srclang={sub.lang} label={sub.label} />
     {/each}
   </video>
