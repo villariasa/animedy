@@ -74,8 +74,10 @@ export const onRequestGet: PagesFunction = async ({ request }) => {
     });
 
     // 6. Multi-layer AdBlock, click-trap, fetch/XHR & sandbox-bypass shield
+    const isSpaModule = /type=["']module["']/i.test(html);
+    const baseTag = isSpaModule ? "" : `<base href="${origin}/">`;
     const adBlockShield = `
-    <base href="${origin}/">
+    ${baseTag}
     <style>
       html, body {
         margin: 0 !important;
