@@ -109,12 +109,12 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
       : [];
 
     if (!Number.isFinite(episodeNumber) || episodeNumber < 1 || titles.length === 0) {
-      return fail(422, "Invalid request body");
+      return fail("Invalid request body", 422);
     }
 
     const aniwavesId = await searchAniwavesId(titles);
     if (!aniwavesId) {
-      return fail(404, "Stream not found on aniwaves.tv");
+      return fail("Stream not found on aniwaves.tv", 404);
     }
 
     const serverListRes = await fetch(
@@ -128,13 +128,13 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
       },
     );
     if (!serverListRes.ok) {
-      return fail(404, "Stream not found on aniwaves.tv");
+      return fail("Stream not found on aniwaves.tv", 404);
     }
 
     const serverListJson = (await serverListRes.json()) as { status?: number; result?: string };
     const serverHtml = serverListJson.result;
     if (!serverHtml) {
-      return fail(404, "Stream not found on aniwaves.tv");
+      return fail("Stream not found on aniwaves.tv", 404);
     }
 
     const servers: Array<{ name: string; linkId: string }> = [];
@@ -147,7 +147,7 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
     }
 
     if (servers.length === 0) {
-      return fail(404, "No servers available on aniwaves.tv");
+      return fail("No servers available on aniwaves.tv", 404);
     }
 
     const priority = ["datsav", "vidplay", "mycloud", "filemoon"];
@@ -177,19 +177,22 @@ export const onRequestPost: PagesFunction = async ({ request }) => {
         };
         const embedUrl = srcJson.result?.url;
         if (embedUrl && embedUrl.startsWith("http")) {
-          return ok({
-            embed_url: `/api/server2/player?u=${encodeURIComponent(embedUrl)}`,
-            raw_stream: embedUrl,
-            server_name: srv.name,
-          });
+          return ok(
+            {
+              embed_url: `/api/server2/player?u=${encodeURIComponent(embedUrl)}`,
+              raw_stream: embedUrl,
+              server_name: srv.name,
+            },
+            "aniwaves stream resolved",
+          );
         }
       } catch {
         // try next server
       }
     }
 
-    return fail(404, "Stream not found on aniwaves.tv");
+    return fail("Stream not found on aniwaves.tv", 404);
   } catch {
-    return fail(500, "Internal server error");
+    return fail("Internal server error", 500);
   }
 };
