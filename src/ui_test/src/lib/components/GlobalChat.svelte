@@ -2,6 +2,7 @@
   // Global chat — floating bubble (bottom-right) opening a slide-in panel on
   // desktop / bottom sheet on mobile. Read is public; sending needs an
   // account. Admins get delete + mute controls inline.
+  import { tick } from "svelte";
   import { fly } from "svelte/transition";
   import Icon from "$lib/components/Icon.svelte";
   import { chat } from "$lib/stores/chat.svelte";
@@ -45,17 +46,57 @@
       router.current.name === "signup"
   );
 
+  let nowMs = $state(Date.now());
+  let pinnedToBottom = $state(true);
+  let wasOpen = false;
+
   // Start the background poll once so the unread badge is live even before
   // the panel is first opened.
   $effect(() => {
     chat.init();
   });
 
-  // Keep the feed pinned to the bottom as messages arrive while open.
+  // Keep relative timestamps ("14m ago", etc.) fresh while chat is open.
   $effect(() => {
-    void chat.messages.length;
-    if (chat.open && feedEl) {
-      feedEl.scrollTop = feedEl.scrollHeight;
+    if (!chat.open) return;
+    nowMs = Date.now();
+    const id = setInterval(() => {
+      nowMs = Date.now();
+    }, 30_000);
+    return () => clearInterval(id);
+  });
+
+  async function scrollToBottom(): Promise<void> {
+    await tick();
+    if (!feedEl) return;
+    feedEl.scrollTop = feedEl.scrollHeight;
+    requestAnimationFrame(() => {
+      if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+    });
+  }
+
+  function onFeedScroll(): void {
+    if (!feedEl) return;
+    const distanceFromBottom = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight;
+    pinnedToBottom = distanceFromBottom < 80;
+  }
+
+  // Pin to the very bottom on open/refresh and whenever new messages arrive while pinned.
+  $effect(() => {
+    const len = chat.messages.length;
+    const isOpen = chat.open;
+    if (!isOpen) {
+      wasOpen = false;
+      return;
+    }
+    if (!wasOpen) {
+      wasOpen = true;
+      pinnedToBottom = true;
+      void scrollToBottom();
+      return;
+    }
+    if (len > 0 && pinnedToBottom) {
+      void scrollToBottom();
     }
   });
 
@@ -137,9 +178,40 @@
     draft = "";
   }
 
-  function fmtTime(createdAt: string): string {
-    const date = new Date(createdAt.includes("T") ? createdAt : createdAt.replace(" ", "T") + "Z");
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  function parseUtcDate(createdAt: string): Date {
+    const trimmed = createdAt.trim();
+    if (trimmed.includes("T")) {
+      const hasTz = trimmed.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(trimmed);
+      return new Date(hasTz ? trimmed : `${trimmed}Z`);
+    }
+    return new Date(`${trimmed.replace(" ", "T")}Z`);
+  }
+
+  function fmtTime(createdAt: string, currentNowMs: number): string {
+    const date = parseUtcDate(createdAt);
+    const ts = date.getTime();
+    if (Number.isNaN(ts)) return "";
+
+    const diffSec = Math.max(0, Math.floor((currentNowMs - ts) / 1000));
+    if (diffSec < 60) return "just now";
+
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+
+    const timeStr = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `${diffHours}h ago · ${timeStr}`;
+
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return `Yesterday · ${timeStr}`;
+    if (diffDays < 7) return `${diffDays}d ago · ${timeStr}`;
+
+    return `${date.toLocaleDateString([], { month: "short", day: "numeric" })} · ${timeStr}`;
+  }
+
+  function fmtFullDate(createdAt: string): string {
+    const date = parseUtcDate(createdAt);
+    return Number.isNaN(date.getTime()) ? createdAt : date.toLocaleString();
   }
 
   async function muteUser(userId: number, username: string): Promise<void> {
@@ -209,7 +281,11 @@
       </div>
 
       <!-- Feed -->
-      <div bind:this={feedEl} class="flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
+      <div
+        bind:this={feedEl}
+        onscroll={onFeedScroll}
+        class="relative flex-1 space-y-2.5 overflow-y-auto px-4 py-3"
+      >
         {#if chat.messages.length === 0}
           <p class="py-8 text-center text-sm text-muted-foreground">No messages yet — say hi!</p>
         {:else}
@@ -233,7 +309,12 @@
                 {#if msg.is_muted && auth.isAdmin}
                   <span class="ml-1.5 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-bold text-amber-400">muted</span>
                 {/if}
-                <span class="ml-1.5 text-[10px] text-muted-foreground">{fmtTime(msg.created_at)}</span>
+                <span
+                  class="ml-1.5 text-[10px] text-muted-foreground"
+                  title={fmtFullDate(msg.created_at)}
+                >
+                  {fmtTime(msg.created_at, nowMs)}
+                </span>
                 {#if msg.body}
                   <p class="break-words text-foreground/90">{msg.body}</p>
                 {/if}
@@ -246,7 +327,11 @@
                     <img
                       src={msg.attachment_url}
                       alt={msg.attachment_type === "image/gif" ? "GIF attachment" : "Image attachment"}
-                      loading="lazy"
+                      onload={() => {
+                        if (pinnedToBottom && feedEl) {
+                          feedEl.scrollTop = feedEl.scrollHeight;
+                        }
+                      }}
                       class="max-h-48 max-w-[220px] object-contain"
                     />
                   </button>
