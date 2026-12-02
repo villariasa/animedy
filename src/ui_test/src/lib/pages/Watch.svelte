@@ -121,12 +121,24 @@
     return "embed_animekai";
   }
 
-  function setServer(server: StreamServer): void {
+  const SERVER_NAMES: Record<StreamServer, string> = {
+    embed_animekai: "Server 1",
+    embed_animix: "Server 2",
+    native_resolver: "Server 3",
+    embed_vidsrc_cc: "Server 4",
+  };
+
+  function setServer(server: StreamServer, remember = true): void {
     selectedServer = server;
-    try {
-      localStorage.setItem(SERVER_STORAGE_KEY, server);
-    } catch {
-      // ignore
+    serverReady = false;
+    slowCountdown = null;
+    if (remember) {
+      fallbackNotice = null;
+      try {
+        localStorage.setItem(SERVER_STORAGE_KEY, server);
+      } catch {
+        // ignore
+      }
     }
     if (settings.current.auto_fullscreen && !document.fullscreenElement) {
       void frameBox?.requestFullscreen().catch(() => undefined);
@@ -134,6 +146,106 @@
   }
 
   let selectedServer = $state<StreamServer>(getStoredServer());
+  let triedServers = $state<Set<StreamServer>>(new Set());
+  let serverReady = $state(false);
+  let slowCountdown = $state<number | null>(null);
+  let fallbackNotice = $state<string | null>(null);
+  let shortcutsOpen = $state(false);
+
+  const server3Cache = new Map<string, { url: string; subtitles: { lang: string; url: string }[] }>();
+  let prefetchedEpKey = "";
+
+  function getAvailableServers(): StreamServer[] {
+    const list: StreamServer[] = ["native_resolver"];
+    if (malId !== null) list.push("embed_animekai");
+    list.push("embed_animix");
+    list.push("embed_vidsrc_cc");
+    return list;
+  }
+
+  function fallbackToNextServer(reason: string): boolean {
+    const nextTried = new Set(triedServers);
+    nextTried.add(selectedServer);
+    triedServers = nextTried;
+
+    const candidates = getAvailableServers().filter((s) => !nextTried.has(s));
+    const next = candidates[0];
+    if (!next) {
+      slowCountdown = null;
+      return false;
+    }
+
+    const prevName = SERVER_NAMES[selectedServer];
+    const nextName = SERVER_NAMES[next];
+    fallbackNotice = `Switched from ${prevName} to ${nextName} (${reason}).`;
+    setServer(next, false);
+    return true;
+  }
+
+  function prefetchNextEpisodeStream(): void {
+    if (!nextEpisode) return;
+    const key = `${animeId}:${nextEpisode.episode_number}`;
+    if (prefetchedEpKey === key || server3Cache.has(key)) return;
+    prefetchedEpKey = key;
+    void resolveServer3Stream(animeId, nextEpisode.episode_number)
+      .then((res) => {
+        server3Cache.set(key, { url: res.streamUrl, subtitles: res.subtitles });
+      })
+      .catch(() => {
+        // Silent best-effort prefetch
+      });
+  }
+
+  $effect(() => {
+    // Reset fallback tracking whenever anime or episode changes
+    void animeId;
+    void episodeId;
+    triedServers = new Set();
+    serverReady = false;
+    slowCountdown = null;
+    fallbackNotice = null;
+  });
+
+  $effect(() => {
+    const server = selectedServer;
+    const ready = serverReady;
+    const isResolving =
+      (server === "native_resolver" && server3Loading) ||
+      (server === "embed_animix" && server2Loading) ||
+      (server === "embed_vidsrc_cc" && server4Loading);
+
+    if (ready) {
+      slowCountdown = null;
+      return;
+    }
+
+    let remaining = isResolving ? 10 : 9;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const showTimer = setTimeout(() => {
+      if (serverReady) return;
+      slowCountdown = remaining;
+      interval = setInterval(() => {
+        if (serverReady) {
+          clearInterval(interval);
+          slowCountdown = null;
+          return;
+        }
+        remaining -= 1;
+        if (remaining <= 0) {
+          clearInterval(interval);
+          slowCountdown = null;
+          void fallbackToNextServer("took too long to respond");
+        } else {
+          slowCountdown = remaining;
+        }
+      }, 1000);
+    }, 3500);
+
+    return () => {
+      clearTimeout(showTimer);
+      clearInterval(interval);
+    };
+  });
   let frameBox = $state<HTMLDivElement | null>(null);
   let isFullscreen = $state(false);
   let watchSeekFlash = $state<{ side: "left" | "right"; amount: number } | null>(null);
@@ -156,181 +268,48 @@
     showWatchSeekFlash(isFwd ? "right" : "left", Math.abs(delta));
   }
 
-  // Server 2: animepahe.ws episode page, cropped so ONLY the player region is
-  // visible (their player is referer-locked, so the page itself is framed).
-  // Slug is derived from the title/series via their CORS-open WordPress REST API
-  // (/wp-json/wp/v2/anime_episode and anime_series).
+  // Server 2: AniWaves.tv resolver + multi-layer ad-blocker proxy (sandbox bypassed)
   let animixUrl = $state<string | null>(null);
+  let server2Loading = $state(false);
   let cropW = $state(0);
-  // Measured on 1366px desktop viewport:
-  // .theater-wrapper max-width: 980px, centered -> left offset (1366-980)/2 = 193 + 16px padding = 209px.
-  // player width: 980 - 32 = 948px (16:9 ratio -> 533px height).
-  // y: 115 shifts past the top pink announcement banner completely and pulls
-  // the subtitle lines at the bottom fully into the viewport.
-  const AMX = { viewport: 1366, x: 185, y: 115, w: 996 };
-  const amxScale = $derived(cropW > 0 ? cropW / AMX.w : 1);
 
-  // In-memory caches for fast lookup across episodes
-  const animepaheUrlCache = new Map<string, string | null>();
-  const animepaheSeriesCache = new Map<number, string>();
+  async function loadServer2Stream(aId: number, epNum: number): Promise<void> {
+    if (!anime) return;
+    animixUrl = null;
+    server2Loading = true;
+    try {
+      const titles = [
+        anime.title_english,
+        anime.title_romaji,
+        ...(anime.synonyms ?? []),
+      ].filter((t): t is string => Boolean(t && t.trim()));
 
-  function slugify(title: string): string {
-    return title
-      .toLowerCase()
-      .replace(/&/g, "and")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
-  }
+      const res = await fetch("/api/server2/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          anime_id: aId,
+          episode_number: epNum,
+          titles,
+        }),
+      });
 
-  async function findAnimixEpisode(epNum: number): Promise<string | null> {
-    if (!anime) return null;
-    const aId = anime.id ?? animeId;
-    const cacheKey = `${aId}-${epNum}`;
-    if (animepaheUrlCache.has(cacheKey)) {
-      return animepaheUrlCache.get(cacheKey) ?? null;
-    }
-
-    const rawTitles = [
-      anime.title_english,
-      anime.title_romaji,
-      ...(anime.synonyms ?? []),
-    ].filter((t): t is string => Boolean(t && t.trim()));
-    const uniqueTitles = [...new Set(rawTitles)];
-
-    // 0. If we already know the series slug for this anime, check that episode slug first
-    const cachedSeriesSlug = animepaheSeriesCache.get(aId);
-    if (cachedSeriesSlug) {
-      try {
-        const epSlug = `${cachedSeriesSlug}-${epNum}`;
-        const res = await fetch(
-          `https://animepahe.ws/wp-json/wp/v2/anime_episode?slug=${encodeURIComponent(epSlug)}&_fields=link`,
-        );
-        if (res.ok) {
-          const posts = (await res.json()) as Array<{ link?: string }>;
-          if (posts.length > 0 && posts[0]?.link) {
-            animepaheUrlCache.set(cacheKey, posts[0].link);
-            return posts[0].link;
-          }
+      if (res.ok) {
+        const body = (await res.json()) as { data?: { embed_url?: string } };
+        if (body.data?.embed_url && animeId === aId && episodeId === epNum) {
+          animixUrl = body.data.embed_url;
         }
-      } catch {
-        // network/CORS hiccup — proceed with full lookup
       }
-    }
-
-    // 1. Direct candidate slugs
-    const candidateSlugs = new Set<string>();
-    for (const t of uniqueTitles) {
-      const s = slugify(t);
-      if (s) {
-        candidateSlugs.add(`${s}-${epNum}`);
-        candidateSlugs.add(`${s}-episode-${epNum}`);
-      }
-    }
-
-    for (const slug of candidateSlugs) {
-      try {
-        const res = await fetch(
-          `https://animepahe.ws/wp-json/wp/v2/anime_episode?slug=${encodeURIComponent(slug)}&_fields=link`,
-        );
-        if (res.ok) {
-          const posts = (await res.json()) as Array<{ link?: string }>;
-          if (posts.length > 0 && posts[0]?.link) {
-            animepaheUrlCache.set(cacheKey, posts[0].link);
-            return posts[0].link;
-          }
-        }
-      } catch {
-        // try next candidate
-      }
-    }
-
-    // 2. Search anime_series (matches hash-suffixed series like solo-leveling-ilh08)
-    for (const t of uniqueTitles) {
-      const clean = t.replace(/[^a-zA-Z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-      if (!clean) continue;
-
-      const queries = [clean];
-      const parts = t.split(/[-:—–]/).map((p) => p.trim()).filter((p) => p.length > 3);
-      if (parts.length > 1) {
-        queries.push(...parts);
-      }
-
-      for (const q of queries) {
-        try {
-          const sRes = await fetch(
-            `https://animepahe.ws/wp-json/wp/v2/anime_series?search=${encodeURIComponent(q)}&per_page=6&_fields=id,slug,title`,
-          );
-          if (sRes.ok) {
-            const seriesList = (await sRes.json()) as Array<{
-              id: number;
-              slug: string;
-              title?: { rendered?: string };
-            }>;
-            const qTokens = q.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-
-            for (const s of seriesList) {
-              const sTitle = s.title?.rendered?.toLowerCase() ?? "";
-              const sSlug = s.slug.toLowerCase();
-              const matches = qTokens.filter((tok) => sTitle.includes(tok) || sSlug.includes(tok));
-              if (matches.length >= Math.min(2, qTokens.length)) {
-                animepaheSeriesCache.set(aId, s.slug);
-                const epSlug = `${s.slug}-${epNum}`;
-                const epRes = await fetch(
-                  `https://animepahe.ws/wp-json/wp/v2/anime_episode?slug=${encodeURIComponent(epSlug)}&_fields=link`,
-                );
-                if (epRes.ok) {
-                  const epPosts = (await epRes.json()) as Array<{ link?: string }>;
-                  if (epPosts.length > 0 && epPosts[0]?.link) {
-                    animepaheUrlCache.set(cacheKey, epPosts[0].link);
-                    return epPosts[0].link;
-                  }
-                }
-              }
-            }
-          }
-        } catch {
-          // ignore network hiccups
+    } catch {
+      // fallback handled in finally
+    } finally {
+      if (animeId === aId && episodeId === epNum) {
+        server2Loading = false;
+        if (!animixUrl && selectedServer === "embed_animix") {
+          fallbackToNextServer("not available on Server 2");
         }
       }
     }
-
-    // 3. Fallback: Search anime_episode directly
-    for (const t of uniqueTitles) {
-      const clean = t.replace(/[^a-zA-Z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-      if (!clean) continue;
-      try {
-        const epRes = await fetch(
-          `https://animepahe.ws/wp-json/wp/v2/anime_episode?search=${encodeURIComponent(clean)}&per_page=20&_fields=id,slug,link,title`,
-        );
-        if (epRes.ok) {
-          const episodes = (await epRes.json()) as Array<{
-            id: number;
-            slug: string;
-            link?: string;
-            title?: { rendered?: string };
-          }>;
-          const epMatch = episodes.find((e) => {
-            if (e.slug.endsWith(`-${epNum}`)) return true;
-            const tr = e.title?.rendered ?? "";
-            return (
-              tr.endsWith(`&#8211; ${epNum}`) ||
-              tr.endsWith(`– ${epNum}`) ||
-              tr.endsWith(`- ${epNum}`) ||
-              tr.endsWith(` ${epNum}`)
-            );
-          });
-          if (epMatch?.link) {
-            animepaheUrlCache.set(cacheKey, epMatch.link);
-            return epMatch.link;
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    animepaheUrlCache.set(cacheKey, null);
-    return null;
   }
 
   const animeTitle = $derived(
@@ -398,6 +377,9 @@
     } finally {
       if (animeId === aId && episodeId === epNum) {
         server4Loading = false;
+        if (!server4Url && selectedServer === "embed_vidsrc_cc") {
+          fallbackToNextServer("not available on Server 4");
+        }
       }
     }
   }
@@ -409,7 +391,7 @@
     // containing that string (decrypted from its own config) and injects
     // NO ad script for them. Ad-free without sandbox, so no detector fires.
     embed_animekai: `/anichi.to.html?mal=${malId ?? 0}&ep=${episodeId}&cat=sub`,
-    embed_animix: animixUrl ? `/api/server2/player?u=${encodeURIComponent(animixUrl)}` : "",
+    embed_animix: animixUrl ?? "",
     native_resolver: "",
     embed_vidsrc_cc: server4Url ?? "",
   });
@@ -417,6 +399,9 @@
   $effect(() => {
     const aId = animeId;
     const epNum = episodeId;
+    if (selectedServer === "embed_animix" && anime) {
+      void loadServer2Stream(aId, epNum);
+    }
     if (selectedServer === "embed_vidsrc_cc" && anime) {
       void loadServer4Stream(aId, epNum);
     }
@@ -430,19 +415,41 @@
   let server3Error = $state<string | null>(null);
 
   async function loadServer3Stream(aId: number, epNum: number): Promise<void> {
+    const cacheKey = `${aId}:${epNum}`;
+    const cached = server3Cache.get(cacheKey);
+    if (cached) {
+      server3Error = null;
+      server3Loading = false;
+      server3Stream = cached;
+      serverReady = true;
+      return;
+    }
+
     server3Loading = true;
     server3Error = null;
     server3Stream = null;
     try {
       const result = await resolveServer3Stream(aId, epNum);
-      server3Stream = { url: result.streamUrl, subtitles: result.subtitles };
+      const resolved = { url: result.streamUrl, subtitles: result.subtitles };
+      server3Cache.set(cacheKey, resolved);
+      if (animeId === aId && episodeId === epNum) {
+        server3Stream = resolved;
+        serverReady = true;
+      }
     } catch (err) {
-      server3Error =
-        err instanceof Server3Error
-          ? err.message
-          : "Failed to load this stream. Please try another server.";
+      if (animeId === aId && episodeId === epNum) {
+        const msg =
+          err instanceof Server3Error
+            ? err.message
+            : "Failed to load this stream. Please try another server.";
+        if (!fallbackToNextServer("stream unavailable")) {
+          server3Error = msg;
+        }
+      }
     } finally {
-      server3Loading = false;
+      if (animeId === aId && episodeId === epNum) {
+        server3Loading = false;
+      }
     }
   }
 
@@ -945,24 +952,15 @@
         }
       }
 
-      animixUrl = await findAnimixEpisode(epNum);
+      void loadServer2Stream(aId, epNum);
       void loadServer4Stream(aId, epNum);
       if (selectedServer === "native_resolver") {
         void loadServer3Stream(aId, epNum);
       }
 
       const preferred = getStoredServer();
-      if (preferred === "embed_animix") {
-        selectedServer = animixUrl
-          ? "embed_animix"
-          : (anime?.mal_id !== null ? "embed_animekai" : "native_resolver");
-      } else if (preferred === "embed_animekai") {
-        selectedServer =
-          (anime?.mal_id !== null)
-            ? "embed_animekai"
-            : animixUrl
-              ? "embed_animix"
-              : "native_resolver";
+      if (preferred === "embed_animekai") {
+        selectedServer = anime?.mal_id !== null ? "embed_animekai" : "embed_animix";
       } else {
         selectedServer = preferred;
       }
@@ -1088,13 +1086,68 @@
   });
 
   function handleKeydown(e: KeyboardEvent): void {
-    if (e.key === "Escape" && isCinemaMode) {
-      isCinemaMode = false;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    if (e.key === "Escape") {
+      if (shortcutsOpen) {
+        shortcutsOpen = false;
+        return;
+      }
+      if (isCinemaMode) {
+        isCinemaMode = false;
+        return;
+      }
+    }
+    if (e.key === "?" || (e.key === "/" && e.shiftKey)) {
+      e.preventDefault();
+      shortcutsOpen = !shortcutsOpen;
+    } else if ((e.key === "t" || e.key === "T") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      isTheaterMode = !isTheaterMode;
+    } else if ((e.key === "c" || e.key === "C") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      isCinemaMode = !isCinemaMode;
     }
   }
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
+
+{#if shortcutsOpen}
+  <div
+    class="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Keyboard shortcuts"
+  >
+    <div class="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-2xl">
+      <div class="flex items-center justify-between pb-3 border-b border-border/60">
+        <h3 class="text-sm font-bold text-foreground">Desktop Watch Shortcuts</h3>
+        <button
+          type="button"
+          class="rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          onclick={() => (shortcutsOpen = false)}
+        >
+          Esc
+        </button>
+      </div>
+      <dl class="mt-3 space-y-2 text-xs">
+        <div class="flex justify-between"><dt class="text-muted-foreground">Play / Pause</dt><dd class="font-mono font-semibold text-foreground">Space / K</dd></div>
+        <div class="flex justify-between"><dt class="text-muted-foreground">Seek ±5s / ±10s</dt><dd class="font-mono font-semibold text-foreground">← → / J L</dd></div>
+        <div class="flex justify-between"><dt class="text-muted-foreground">Fullscreen</dt><dd class="font-mono font-semibold text-foreground">F</dd></div>
+        <div class="flex justify-between"><dt class="text-muted-foreground">Theater / Expand</dt><dd class="font-mono font-semibold text-foreground">T</dd></div>
+        <div class="flex justify-between"><dt class="text-muted-foreground">Lights Off (Cinema)</dt><dd class="font-mono font-semibold text-foreground">C</dd></div>
+        <div class="flex justify-between"><dt class="text-muted-foreground">Toggle Shortcuts</dt><dd class="font-mono font-semibold text-foreground">?</dd></div>
+      </dl>
+    </div>
+  </div>
+{/if}
 
 {#if isCinemaMode}
   <!-- Cinema Mode / Lights Off Overlay -->
@@ -1477,24 +1530,50 @@
                 class="h-full w-full border-0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 allowfullscreen
+                onload={() => {
+                  serverReady = true;
+                  slowCountdown = null;
+                }}
               ></iframe>
             {:else}
               {#key `${selectedServer}-${episodeId}`}
-                {#if selectedServer === "embed_animix" && animixUrl}
-                  <iframe
-                    src={`/api/server2/player?u=${encodeURIComponent(animixUrl)}`}
-                    title="{animeTitle} - {episodeLabel}"
-                    class="h-full w-full border-0"
-                    scrolling="no"
-                    sandbox="allow-scripts allow-same-origin allow-forms allow-presentation"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                    allowfullscreen
-                  ></iframe>
+                {#if selectedServer === "embed_animix"}
+                  {#if server2Loading}
+                    <div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-black">
+                      <div class="h-10 w-10 animate-spin rounded-full border-3 border-primary border-t-transparent"></div>
+                      <p class="text-sm font-medium text-slate-300 animate-pulse">Connecting to AniWaves (Server 2)…</p>
+                      <p class="text-xs text-slate-500">Multi-layer ad blocker active</p>
+                    </div>
+                  {:else if !animixUrl}
+                    <div class="flex h-full w-full flex-col items-center justify-center gap-2 bg-black px-6 text-center">
+                      <p class="text-sm font-bold text-destructive">Could not load episode on AniWaves</p>
+                      <button
+                        type="button"
+                        class="mt-2 rounded-lg bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground"
+                        onclick={() => loadServer2Stream(animeId, episodeId)}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  {:else}
+                    <iframe
+                      bind:this={playerFrame}
+                      src={animixUrl}
+                      title="{animeTitle} - {episodeLabel}"
+                      class="h-full w-full border-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                      allowfullscreen
+                      onload={() => {
+                        serverReady = true;
+                        slowCountdown = null;
+                      }}
+                    ></iframe>
+                  {/if}
                 {:else if selectedServer === "native_resolver"}
                   {#if server3Loading}
                     <div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-black">
                       <div class="h-10 w-10 animate-spin rounded-full border-3 border-primary border-t-transparent"></div>
-                      <p class="text-sm font-medium text-slate-300 animate-pulse">Resolving stream…</p>
+                      <p class="text-sm font-medium text-slate-300 animate-pulse">Resolving stream on Server 3…</p>
                     </div>
                   {:else if server3Error}
                     <div class="flex h-full w-full flex-col items-center justify-center gap-2 bg-black px-6 text-center">
@@ -1523,6 +1602,16 @@
                       autoNext={settings.current.auto_next}
                       onprev={() => prevEpisode && goToEpisode(prevEpisode.episode_number)}
                       onnext={() => nextEpisode && goToEpisode(nextEpisode.episode_number)}
+                      ontimeupdate={(cur, dur) => {
+                        if (dur > 0 && cur / dur >= 0.7) {
+                          prefetchNextEpisodeStream();
+                        }
+                      }}
+                      onerror={() => {
+                        if (!fallbackToNextServer("stream playback error")) {
+                          server3Error = "Stream failed to play. Please try another server.";
+                        }
+                      }}
                       onended={() => onNativePlayerEnded()}
                       onfullscreen={fullscreenFrame}
                     />
@@ -1553,10 +1642,28 @@
                       class="h-full w-full border-0"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                       allowfullscreen
+                      onload={() => {
+                        serverReady = true;
+                        slowCountdown = null;
+                      }}
                     ></iframe>
                   {/if}
                 {/if}
               {/key}
+            {/if}
+
+            {#if slowCountdown !== null && !serverReady}
+              <div class="absolute bottom-3 left-3 z-30 flex items-center gap-2.5 rounded-xl border border-white/15 bg-black/85 px-3 py-2 text-xs text-white shadow-xl">
+                <div class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                <span>{SERVER_NAMES[selectedServer]} is taking a while… switching in {slowCountdown}s</span>
+                <button
+                  type="button"
+                  class="rounded-md bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground hover:bg-primary/90"
+                  onclick={() => fallbackToNextServer("switched manually")}
+                >
+                  Switch now
+                </button>
+              </div>
             {/if}
           </div>
         </div>
@@ -1565,6 +1672,18 @@
         <div
           class="flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card/70 p-3 sm:p-3.5 backdrop-blur-xl shadow-md"
         >
+          {#if fallbackNotice}
+            <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300">
+              <span>{fallbackNotice}</span>
+              <button
+                type="button"
+                class="text-[11px] font-semibold text-amber-200 hover:underline"
+                onclick={() => (fallbackNotice = null)}
+              >
+                Dismiss
+              </button>
+            </div>
+          {/if}
           <!-- Top Dock Row: Video Servers and Viewing Utilities -->
           <div class="flex flex-wrap items-center justify-between gap-3">
             <!-- Video Servers Selector -->
@@ -1598,18 +1717,17 @@
                 </button>
               {/if}
 
-              {#if animixUrl}
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
-                  'embed_animix'
-                    ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
-                    : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                  onclick={() => setServer("embed_animix")}
-                >
-                  Server 2
-                </button>
-              {/if}
+              <button
+                type="button"
+                class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
+                'embed_animix'
+                  ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
+                  : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                onclick={() => setServer("embed_animix")}
+                title="AniWaves (aniwaves.tv) - Multi-Layer Ad Blocked"
+              >
+                Server 2
+              </button>
 
               <button
                 type="button"
@@ -1814,7 +1932,7 @@
                 type="button"
                 class="inline-flex items-center gap-1 rounded-lg border border-border/80 px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
                 onclick={fullscreenFrame}
-                title="Fullscreen the player frame"
+                title="Fullscreen the player frame (F)"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -1831,6 +1949,16 @@
                   />
                 </svg>
                 <span>Fullscreen</span>
+              </button>
+
+              <!-- Desktop Keyboard Shortcuts Button -->
+              <button
+                type="button"
+                class="hidden sm:inline-flex items-center gap-1 rounded-lg border border-border/80 px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+                onclick={() => (shortcutsOpen = !shortcutsOpen)}
+                title="Keyboard shortcuts (?)"
+              >
+                <span>?</span>
               </button>
 
               {#if selectedServer === "embed_animekai"}

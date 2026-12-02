@@ -155,24 +155,21 @@
 
 <style>
   .festive-bulb {
-    filter: drop-shadow(0 0 6px var(--bulb-glow)) drop-shadow(0 0 12px var(--bulb-glow));
+    filter: drop-shadow(0 0 6px var(--bulb-glow));
     animation: festive-pulse var(--anim-dur) ease-in-out infinite alternate;
     animation-delay: var(--anim-delay);
-    will-change: filter, opacity;
+    will-change: opacity;
   }
 
   @keyframes festive-pulse {
     0% {
-      opacity: 0.8;
-      filter: drop-shadow(0 0 4px var(--bulb-glow)) drop-shadow(0 0 8px var(--bulb-glow));
+      opacity: 0.72;
     }
     50% {
       opacity: 1;
-      filter: drop-shadow(0 0 8px var(--bulb-glow)) drop-shadow(0 0 16px var(--bulb-glow));
     }
     100% {
-      opacity: 0.85;
-      filter: drop-shadow(0 0 5px var(--bulb-glow)) drop-shadow(0 0 10px var(--bulb-glow));
+      opacity: 0.8;
     }
   }
 
@@ -180,7 +177,6 @@
     .festive-bulb {
       animation: none !important;
       opacity: 0.95;
-      filter: drop-shadow(0 0 6px var(--bulb-glow));
     }
   }
 </style>

@@ -19,6 +19,7 @@
     ontimeupdate,
     onpausesave,
     onfullscreen,
+    onerror,
     autoPlay = $bindable(false),
     autoNext = $bindable(false),
     autoSkipIntro = false,
@@ -44,6 +45,7 @@
     ontimeupdate?: (currentTime: number, duration: number) => void;
     onpausesave?: () => void;
     onfullscreen?: () => void;
+    onerror?: (message: string) => void;
     autoPlay?: boolean;
     autoNext?: boolean;
     autoSkipIntro?: boolean;
@@ -453,6 +455,7 @@
   });
 
   let hlsInstance: Hls | null = null;
+  let buffering = $state(false);
 
   function playForAutoPlay(): void {
     const p = video?.play();
@@ -472,6 +475,7 @@
   $effect(() => {
     const src = currentSrc;
     if (!video || !src) return;
+    buffering = true;
 
     if (src.includes(".m3u8")) {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -481,12 +485,41 @@
         if (hlsInstance) {
           hlsInstance.destroy();
         }
-        hlsInstance = new Hls({ enableWorker: true });
+        const isDesktop = typeof window !== "undefined" && window.innerWidth >= 1024;
+        let networkRetries = 0;
+        let mediaRecovered = false;
+
+        hlsInstance = new Hls({
+          enableWorker: true,
+          maxBufferLength: isDesktop ? 120 : 30,
+          maxMaxBufferLength: isDesktop ? 300 : 60,
+          manifestLoadingTimeOut: 10000,
+          manifestLoadingMaxRetry: 3,
+          levelLoadingTimeOut: 10000,
+          levelLoadingMaxRetry: 3,
+          fragLoadingTimeOut: 15000,
+          fragLoadingMaxRetry: 4,
+        });
         hlsInstance.loadSource(src);
         hlsInstance.attachMedia(video);
         if (autoPlay) {
           hlsInstance.on(Hls.Events.MANIFEST_PARSED, playForAutoPlay);
         }
+        hlsInstance.on(Hls.Events.ERROR, (_event, data) => {
+          if (!data.fatal) return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR && networkRetries < 2) {
+            networkRetries += 1;
+            hlsInstance?.startLoad();
+            return;
+          }
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !mediaRecovered) {
+            mediaRecovered = true;
+            hlsInstance?.recoverMediaError();
+            return;
+          }
+          buffering = false;
+          onerror?.("Stream failed or stalled while loading.");
+        });
       }
     } else {
       if (hlsInstance) {
@@ -561,7 +594,18 @@
     style="filter: brightness({brightness})"
     playsinline
     preload="auto"
-    onplaying={() => (playing = true)}
+    onwaiting={() => (buffering = true)}
+    oncanplay={() => (buffering = false)}
+    onplaying={() => {
+      playing = true;
+      buffering = false;
+    }}
+    onerror={() => {
+      if (!currentSrc?.includes(".m3u8")) {
+        buffering = false;
+        onerror?.("Video failed to load.");
+      }
+    }}
     bind:currentTime
     bind:duration
     bind:volume
@@ -580,6 +624,15 @@
       <track kind="subtitles" src={sub.url} srclang={sub.lang} label={sub.label} />
     {/each}
   </video>
+
+  {#if buffering}
+    <div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/25">
+      <div class="flex flex-col items-center gap-2 rounded-xl bg-black/75 px-4 py-3 text-white shadow-lg">
+        <div class="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+        <span class="text-xs font-medium text-white/90">Buffering…</span>
+      </div>
+    </div>
+  {/if}
 
   <!-- Left zone: double-tap/double-click = rewind 10s, vertical touch-drag = brightness -->
   <div

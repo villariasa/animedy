@@ -129,7 +129,7 @@
           <!-- Anime Cover Image Preview Box -->
           <button
             type="button"
-            class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-all duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-shadow duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onclick={() => router.go(`/anime/${item.anime_id}`)}
           >
             {#if item.cover_image}
@@ -147,13 +147,13 @@
                 NEW EP {fresh.episode}
               </span>
             {:else if item.format}
-              <span class="absolute top-2 left-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white backdrop-blur">
+              <span class="absolute top-2 left-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
                 {item.format}
               </span>
             {/if}
 
             {#if info?.next_airing_at}
-              <span class="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur">
+              <span class="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/85 px-1.5 py-0.5 text-[10px] font-semibold text-white">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-2.5 w-2.5 text-amber-400" aria-hidden="true">
                   <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 0 0 0-1.5h-3.25V5Z" clip-rule="evenodd" />
                 </svg>
@@ -167,7 +167,7 @@
           <!-- Unlike Button Floating Icon -->
           <button
             type="button"
-            class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-rose-500 shadow-md backdrop-blur transition-transform hover:scale-110 active:scale-90"
+            class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-rose-500 shadow-md transition-transform hover:scale-110 active:scale-90"
             onclick={() => likes.toggleLike(item)}
             title="Remove from Liked"
             aria-label="Remove from Liked"

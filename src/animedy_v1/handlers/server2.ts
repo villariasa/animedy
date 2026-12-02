@@ -1,12 +1,48 @@
 import type { Context } from "hono";
 import { logError } from "../../lib/errorlogger.js";
+import { ok, fail } from "../lib/response.js";
+import { server4ResolveSchema } from "../schemas/server4.js";
+import { resolveServer2Stream } from "../services/server2Resolver.js";
 
 /**
- * Server 2 (AnimePahe) Ad-Free Proxy & Sanitizer Handler
- * Strips all external ad networks (seedilyspottle, fatihahfinings, histats, adsbygoogle),
- * destroys click-hijack / click-to-load overlays, neutralizes popups via window.open,
- * and enforces strict sandboxing on the inner player.
+ * Server 2 (AniWaves.tv) Resolver & Multi-Layer Ad-Free Proxy Handler
+ * Resolves episode embeds from aniwaves.tv, strips all external ad networks
+ * (toryfysnab, seedilyspottle, fatihahfinings, histats, adsbygoogle, etc.),
+ * neutralizes popups/click-hijacks, and bypasses sandbox restrictions so the
+ * player plays cleanly.
  */
+export async function server2ResolveHandler(context: Context): Promise<Response> {
+  try {
+    const parsed = server4ResolveSchema.safeParse(await context.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return context.json(fail("Invalid request body", 422), 422);
+    }
+
+    const { anime_id, episode_number, titles } = parsed.data;
+    const result = await resolveServer2Stream(anime_id, episode_number, titles ?? []);
+
+    if (!result) {
+      return context.json(fail("Stream not found on aniwaves.tv", 404), 404);
+    }
+
+    const embedUrl = `/api/server2/player?u=${encodeURIComponent(result.embedUrl)}`;
+    return context.json(
+      ok(
+        {
+          embed_url: embedUrl,
+          raw_stream: result.embedUrl,
+          server_name: result.serverName,
+        },
+        "aniwaves stream resolved",
+      ),
+      200,
+    );
+  } catch (err) {
+    await logError("server2.resolve", err);
+    return context.json(fail("Internal server error", 500), 500);
+  }
+}
+
 export async function server2PlayerHandler(context: Context): Promise<Response> {
   const targetUrl = context.req.query("u");
   if (!targetUrl || !targetUrl.startsWith("http")) {
@@ -17,8 +53,8 @@ export async function server2PlayerHandler(context: Context): Promise<Response> 
     const upstreamRes = await fetch(targetUrl, {
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Referer: "https://animepahe.ws/",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Referer: "https://aniwaves.tv/",
       },
     });
 
@@ -31,31 +67,32 @@ export async function server2PlayerHandler(context: Context): Promise<Response> 
 
     // 1. Strip external ad network scripts & tracking loaders
     html = html.replace(
-      /<script[^>]*src=["'][^"']*(seedilyspottle|fatihahfinings|statlytic|vitalickitten|llvpn|chatbro|doubleclick|popads|popcash|histats|onclickads|adserver|exoclick|juicyads|propeller|adsterra|clickadu|adcash|monetag|hilltopads|trafficjunky|pagead2|googlesyndication|gtag|google-analytics|adnxs|realsrv|tsyndicate|coinhive|yadro|vidoomy|adtrue|adreactor)[^"']*["'][^>]*>[\s\S]*?<\/script>/gi,
+      /<script[^>]*src=["'][^"']*(toryfysnab|seedilyspottle|fatihahfinings|statlytic|vitalickitten|llvpn|chatbro|doubleclick|popads|popcash|histats|onclickads|adserver|exoclick|juicyads|propeller|adsterra|clickadu|adcash|monetag|hilltopads|trafficjunky|pagead2|googlesyndication|gtag|googletagmanager|google-analytics|adnxs|realsrv|tsyndicate|coinhive|yadro|vidoomy|adtrue|adreactor|sharethis)[^"']*["'][^>]*>[\s\S]*?<\/script>/gi,
       "",
     );
 
     // 2. Strip inline scripts calling ad / tracking networks
     html = html.replace(
-      /<script[^>]*>[\s\S]*?(seedilyspottle|fatihahfinings|statlytic|dataset\.zone|llvpn\.com|vitalickitten|onclickads|popads|adsterra|histats|_Hasync|pagead2|googlesyndication|adsbygoogle)[\s\S]*?<\/script>/gi,
+      /<script[^>]*>[\s\S]*?(toryfysnab|seedilyspottle|fatihahfinings|statlytic|dataset\.zone|llvpn\.com|vitalickitten|onclickads|popads|adsterra|histats|_Hasync|pagead2|googlesyndication|adsbygoogle)[\s\S]*?<\/script>/gi,
       "",
     );
 
     // 3. Strip ad elements (<ins>, adsbygoogle, noscript tracking, prefetch links)
     html = html.replace(/<ins[^>]*class=["'][^"']*adsbygoogle[^"']*["'][^>]*>[\s\S]*?<\/ins>/gi, "");
-    html = html.replace(/<link[^>]*href=["'][^"']*(histats|seedilyspottle|fatihahfinings|googletagmanager|pagead2)[^"']*["'][^>]*>/gi, "");
+    html = html.replace(/<link[^>]*href=["'][^"']*(toryfysnab|histats|seedilyspottle|fatihahfinings|googletagmanager|pagead2)[^"']*["'][^>]*>/gi, "");
     html = html.replace(/<noscript>[\s\S]*?<\/noscript>/gi, "");
 
     // 4. Strip click-to-load overlays and hidden traps completely
     html = html.replace(/<div[\s\S]*?id=["']click-to-load-box["'][\s\S]*?<\/div>/gi, "");
     html = html.replace(/<div[^>]*class=["'][^"']*click-to-load-overlay[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, "");
 
-    // 5. Ensure #player-iframe is visible & sandboxed against popups
-    html = html.replace(/<iframe([^>]*id=["']player-iframe["'][^>]*)>/gi, (match, attrs) => {
+    // 5. Bypass sandbox restrictions on any nested iframes & ensure player-iframe is visible
+    html = html.replace(/<iframe([^>]*)>/gi, (match, attrs) => {
       let cleanAttrs = attrs
+        .replace(/\ssandbox(?:=["'][^"']*["'])?/gi, "")
         .replace(/class=["']([^"']*)hidden([^"']*)["']/i, 'class="$1$2"')
         .replace(/style=["']([^"']*)display:\s*none;?([^"']*)["']/i, 'style="$1$2"');
-      return `<iframe${cleanAttrs} style="display:block !important;" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation">`;
+      return `<iframe${cleanAttrs}>`;
     });
 
     // 6. Inject the Multi-Layer AdBlock, Click-Trap & Anti-Adblock neutralization shield
@@ -184,7 +221,7 @@ export async function server2PlayerHandler(context: Context): Promise<Response> 
         window.addEventListener('pointerdown', interceptClickHijack, true);
 
         // --- Layer 4: Dynamic Script & Frame Insertion Interceptor ---
-        var adPattern = /(seedilyspottle|fatihahfinings|statlytic|vitalickitten|llvpn|chatbro|popads|popcash|onclickads|adsterra|exoclick|juicyads|propeller|clickadu|adcash|monetag|hilltopads|trafficjunky|doubleclick|adnxs|statlytic|realsrv|tsyndicate|pagead2|adsbygoogle)/i;
+        var adPattern = /(toryfysnab|seedilyspottle|fatihahfinings|statlytic|vitalickitten|llvpn|chatbro|popads|popcash|onclickads|adsterra|exoclick|juicyads|propeller|clickadu|adcash|monetag|hilltopads|trafficjunky|doubleclick|adnxs|realsrv|tsyndicate|pagead2|adsbygoogle)/i;
         function isAdUrl(u) {
           return typeof u === 'string' && adPattern.test(u);
         }
@@ -276,6 +313,33 @@ export async function server2PlayerHandler(context: Context): Promise<Response> 
             childList: true,
             subtree: true
           });
+        }
+
+        // --- Layer 6: Fetch & XHR Ad Blocker ---
+        if (window.fetch) {
+          var origFetch = window.fetch;
+          window.fetch = function(input) {
+            var u = typeof input === 'string' ? input : (input && input.url) || '';
+            if (isAdUrl(u)) {
+              return Promise.resolve(new Response('', { status: 200 }));
+            }
+            return origFetch.apply(this, arguments);
+          };
+        }
+        if (window.XMLHttpRequest) {
+          var origOpen = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function(method, url) {
+            if (isAdUrl(url)) {
+              this._blockedAd = true;
+              return;
+            }
+            return origOpen.apply(this, arguments);
+          };
+          var origSend = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.send = function() {
+            if (this._blockedAd) return;
+            return origSend.apply(this, arguments);
+          };
         }
       })();
     </script>

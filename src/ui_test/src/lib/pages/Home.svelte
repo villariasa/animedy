@@ -511,7 +511,7 @@
                     />
                   {/if}
                   {#if item.format}
-                    <span class="absolute top-2 right-2 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white backdrop-blur">
+                    <span class="absolute top-2 right-2 rounded-md bg-black/80 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-white">
                       {item.format}
                     </span>
                   {/if}
@@ -665,7 +665,7 @@
                 <div class="group relative flex w-full min-w-0 flex-col gap-2 rounded-xl text-left">
                   <button
                     type="button"
-                    class="cv-card relative {isLatest ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-all duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    class="cv-card relative {isLatest ? 'aspect-video' : 'aspect-[2/3]'} w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-shadow duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     onclick={() => {
                       if (isLatest && item.latest_episode) {
                         router.go(`/watch/${item.anime_id}/${item.latest_episode}`);
@@ -686,7 +686,7 @@
 
                     <!-- Play button hover overlay for Latest Release -->
                     {#if isLatest}
-                      <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 backdrop-blur-[1px] transition-opacity duration-200 group-hover:opacity-100">
+                      <div class="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
                         <div class="flex h-8 w-8 items-center justify-center rounded-full bg-primary/95 text-primary-foreground shadow-xl ring-2 ring-white/20 transition-transform duration-200 group-hover:scale-110">
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5 translate-x-0.5">
                             <path d="M6.3 2.841A1.5 1.5 0 0 0 4 4.11V15.89a1.5 1.5 0 0 0 2.3 1.269l9.344-5.89a1.5 1.5 0 0 0 0-2.538L6.3 2.84Z" />
@@ -698,14 +698,14 @@
                     <!-- Rank badge (non-latest tabs) -->
                     {#if !isLatest}
                       <span
-                        class="absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold shadow-md backdrop-blur {
+                        class="absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold shadow-md {
                           index === 0
                             ? 'bg-amber-400 text-amber-950 ring-2 ring-amber-200'
                             : index === 1
                             ? 'bg-slate-200 text-slate-900 ring-2 ring-slate-100'
                             : index === 2
                             ? 'bg-amber-700 text-amber-100 ring-2 ring-amber-600'
-                            : 'bg-black/75 text-white'
+                            : 'bg-black/80 text-white'
                         }"
                       >
                         #{index + 1}
@@ -715,10 +715,10 @@
                     <!-- Release day badge (only "Today" or "Yesterday") -->
                     {#if dayTag}
                       <span
-                        class="absolute {isLatest ? 'top-1.5 left-1.5' : 'top-1.5 left-9'} z-10 flex items-center gap-0.5 rounded px-1 py-[1px] text-[8px] font-bold uppercase tracking-tight shadow-sm backdrop-blur {
+                        class="absolute {isLatest ? 'top-1.5 left-1.5' : 'top-1.5 left-9'} z-10 flex items-center gap-0.5 rounded px-1 py-[1px] text-[8px] font-bold uppercase tracking-tight shadow-sm {
                           dayTag === 'Today'
-                            ? 'bg-emerald-500/90 text-white ring-1 ring-emerald-300/60'
-                            : 'bg-amber-500/90 text-white ring-1 ring-amber-300/60'
+                            ? 'bg-emerald-500/95 text-white ring-1 ring-emerald-300/60'
+                            : 'bg-amber-500/95 text-white ring-1 ring-amber-300/60'
                         }"
                       >
                         <span class="h-1 w-1 rounded-full {dayTag === 'Today' ? 'bg-white animate-pulse' : 'bg-white/90'}"></span>
@@ -728,14 +728,14 @@
 
                     <!-- Format pill -->
                     {#if item.format}
-                      <span class="absolute {isLatest && !dayTag ? 'top-1.5 left-1.5' : 'bottom-1.5 left-1.5'} rounded bg-black/75 px-1 py-px text-[8px] font-bold uppercase tracking-tight text-white backdrop-blur">
+                      <span class="absolute {isLatest && !dayTag ? 'top-1.5 left-1.5' : 'bottom-1.5 left-1.5'} rounded bg-black/80 px-1 py-px text-[8px] font-bold uppercase tracking-tight text-white">
                         {item.format}
                       </span>
                     {/if}
 
                     <!-- Latest released episode pill -->
                     {#if item.latest_episode && item.latest_episode > 0}
-                      <span class="absolute bottom-1.5 right-1.5 rounded bg-primary/95 px-1 py-px text-[8px] font-bold tracking-tight text-primary-foreground shadow backdrop-blur">
+                      <span class="absolute bottom-1.5 right-1.5 rounded bg-primary/95 px-1 py-px text-[8px] font-bold tracking-tight text-primary-foreground shadow">
                         EP {item.latest_episode}
                       </span>
                     {/if}
@@ -746,7 +746,7 @@
                   <!-- Like / Love Button -->
                   <button
                     type="button"
-                    class="absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 shadow backdrop-blur transition-transform hover:scale-110 active:scale-90 {likes.isLiked(item.anime_id) ? 'text-rose-500' : 'text-white/80 hover:text-rose-400'}"
+                    class="absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-black/80 shadow transition-transform hover:scale-110 active:scale-90 {likes.isLiked(item.anime_id) ? 'text-rose-500' : 'text-white/80 hover:text-rose-400'}"
                     onclick={(e) => {
                       e.stopPropagation();
                       likes.toggleLike(item);
@@ -763,7 +763,7 @@
                   <div class="absolute top-1.5 right-8 z-10">
                     <AddToListButton
                       anime={item}
-                      buttonClass="flex h-6 w-6 items-center justify-center rounded-full bg-black/75 shadow backdrop-blur transition-transform hover:scale-110 active:scale-90"
+                      buttonClass="flex h-6 w-6 items-center justify-center rounded-full bg-black/80 shadow transition-transform hover:scale-110 active:scale-90"
                       iconClass="h-3 w-3"
                     />
                   </div>

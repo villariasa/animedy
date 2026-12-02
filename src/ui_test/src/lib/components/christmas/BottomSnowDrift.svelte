@@ -19,9 +19,6 @@
           <stop offset="60%" stop-color="#d4e6f9" stop-opacity="0.9" />
           <stop offset="100%" stop-color="#a8cdfc" stop-opacity="0.98" />
         </linearGradient>
-        <filter id="snow-glow" x="-5%" y="-20%" width="110%" height="150%">
-          <feDropShadow dx="0" dy="-1" stdDeviation="2" flood-color="#ffffff" flood-opacity="0.45" />
-        </filter>
       </defs>
 
       <path
@@ -36,7 +33,6 @@
            L 1200 28
            Z"
         fill="url(#snow-drift-gradient-vibrant)"
-        filter="url(#snow-glow)"
       />
 
       <path

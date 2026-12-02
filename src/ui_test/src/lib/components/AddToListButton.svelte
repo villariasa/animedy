@@ -9,7 +9,7 @@
 
   let {
     anime,
-    buttonClass = "flex h-7 w-7 items-center justify-center rounded-full bg-black/75 shadow backdrop-blur transition-transform hover:scale-110 active:scale-90",
+    buttonClass = "flex h-7 w-7 items-center justify-center rounded-full bg-black/80 shadow transition-transform hover:scale-110 active:scale-90",
     iconClass = "h-4 w-4"
   }: {
     anime: {

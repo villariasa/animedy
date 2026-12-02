@@ -230,7 +230,7 @@
           <div class="group relative flex w-full min-w-0 flex-col gap-2 rounded-xl text-left">
             <button
               type="button"
-              class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-all duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-shadow duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               onclick={() => router.go(`/anime/${item.anime_id}`)}
             >
               {#if item.cover_image}
@@ -247,7 +247,7 @@
 
             <button
               type="button"
-              class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-muted-foreground shadow-md backdrop-blur transition-transform hover:scale-110 hover:text-destructive active:scale-90"
+              class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-muted-foreground shadow-md transition-transform hover:scale-110 hover:text-destructive active:scale-90"
               onclick={() => activeCustomList && customLists.removeAnime(activeCustomList, item.anime_id)}
               title="Remove from list"
               aria-label="Remove from list"
@@ -303,7 +303,7 @@
         <div class="group relative flex w-full min-w-0 flex-col gap-2 rounded-xl text-left">
           <button
             type="button"
-            class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-all duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            class="cv-card relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-muted shadow-sm ring-1 ring-border/40 transition-shadow duration-300 group-hover:shadow-md group-hover:ring-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onclick={() => router.go(`/anime/${item.anime_id}`)}
           >
             {#if item.cover_image}
@@ -315,7 +315,7 @@
                 class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
               />
             {/if}
-            <span class="absolute top-2 left-2 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider backdrop-blur {STATUS_BADGE_CLASS[item.status]}">
+            <span class="absolute top-2 left-2 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider {STATUS_BADGE_CLASS[item.status]}">
               {WATCH_STATUS_LABELS[item.status]}
             </span>
             <div class="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/60 to-transparent"></div>
@@ -324,7 +324,7 @@
           {#if item.status === "watching" && progress}
             <button
               type="button"
-              class="absolute bottom-2 left-2 right-2 inline-flex items-center justify-center gap-1 rounded-lg bg-primary/90 px-2 py-1.5 text-[11px] font-bold text-primary-foreground shadow backdrop-blur transition-colors hover:bg-primary"
+              class="absolute bottom-2 left-2 right-2 inline-flex items-center justify-center gap-1 rounded-lg bg-primary/95 px-2 py-1.5 text-[11px] font-bold text-primary-foreground shadow transition-colors hover:bg-primary"
               onclick={() => router.go(`/watch/${item.anime_id}/${progress.episode_number ?? 1}`)}
             >
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3 w-3" aria-hidden="true">
@@ -337,7 +337,7 @@
           <!-- Remove from list -->
           <button
             type="button"
-            class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-muted-foreground shadow-md backdrop-blur transition-transform hover:scale-110 hover:text-destructive active:scale-90"
+            class="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-muted-foreground shadow-md transition-transform hover:scale-110 hover:text-destructive active:scale-90"
             onclick={() => watchStatusStore.clearStatus(item.anime_id)}
             title="Remove from list"
             aria-label="Remove from list"

@@ -13,7 +13,7 @@
     {#key ambience.image}
       <div
         transition:fade={{ duration: 700 }}
-        class="absolute inset-0 bg-cover bg-center blur-[45px] scale-110 will-change-transform"
+        class="absolute inset-0 bg-cover bg-center blur-xl scale-105 will-change-transform"
         style="background-image: url('{ambience.image}')"
       ></div>
     {/key}
