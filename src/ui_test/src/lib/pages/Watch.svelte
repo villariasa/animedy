@@ -37,6 +37,7 @@
   let isTheaterMode = $state(false);
   let isCinemaMode = $state(false);
   let isSynopsisExpanded = $state(false);
+  let mobileOptionsOpen = $state(false);
   let watchedEpisodeNumbers = $state<Set<number>>(new Set());
 
   const DRAWER_CHUNK_SIZE = 50;
@@ -1213,11 +1214,11 @@
   </div>
 {:else if anime}
   <div
-    class="mx-auto w-full max-w-[1720px] px-3 sm:px-6 lg:px-8 py-3 sm:py-5 flex flex-col gap-4 sm:gap-6"
+    class="mx-auto w-full max-w-[1720px] px-0 sm:px-6 lg:px-8 pt-0 pb-4 sm:py-5 flex flex-col gap-3 sm:gap-6"
   >
-    <!-- Top Metadata Header Banner (Animedy Distinctive Aesthetic) -->
+    <!-- Top Metadata Header Banner (Desktop/Tablet; on mobile, player comes first) -->
     <header
-      class="relative overflow-hidden rounded-2xl border border-border/70 bg-card/60 p-4 sm:p-5 shadow-lg backdrop-blur-xl"
+      class="hidden md:block relative overflow-hidden rounded-2xl border border-border/70 bg-card/60 p-4 sm:p-5 shadow-lg backdrop-blur-xl"
     >
       <!-- Ambient subtle background glow -->
       <div
@@ -1421,7 +1422,7 @@
             onclick={() => {
               frameBox?.focus();
             }}
-            class="player-stage-box relative aspect-video w-full overflow-hidden rounded-2xl border border-border/80 bg-black shadow-2xl ring-1 ring-white/10 group focus:outline-none"
+            class="player-stage-box relative aspect-video w-full overflow-hidden rounded-none sm:rounded-2xl border-y sm:border border-border/80 bg-black shadow-2xl sm:ring-1 sm:ring-white/10 group focus:outline-none"
           >
             <!-- Auto-Fullscreen prompt banner if browser blocked silent auto-fullscreen -->
             {#if settings.current.auto_fullscreen && !isFullscreen}
@@ -1440,10 +1441,10 @@
               </button>
             {/if}
 
-            <!-- Quick Video-Stage Fullscreen Button (Top Right) -->
+            <!-- Quick Video-Stage Fullscreen Button (Top Right, hidden on small touch screens where native player handles fullscreen) -->
             <button
               type="button"
-              class="absolute top-3 right-3 z-30 flex h-9 w-9 items-center justify-center rounded-xl bg-black/80 text-white backdrop-blur-md border border-white/20 opacity-80 hover:opacity-100 transition-all duration-200 hover:bg-black hover:scale-105 shadow-xl cursor-pointer"
+              class="hidden sm:flex absolute top-3 right-3 z-30 h-9 w-9 items-center justify-center rounded-xl bg-black/80 text-white backdrop-blur-md border border-white/20 opacity-80 hover:opacity-100 transition-all duration-200 hover:bg-black hover:scale-105 shadow-xl cursor-pointer"
               onclick={(e) => {
                 e.stopPropagation();
                 frameBox?.focus();
@@ -1457,28 +1458,6 @@
                 </svg>
               {:else}
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-4 w-4">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
-                </svg>
-              {/if}
-            </button>
-
-            <!-- Video-Stage Fullscreen Button (Bottom Right over controls corner) -->
-            <button
-              type="button"
-              class="absolute bottom-2.5 right-2.5 z-30 flex h-8 w-8 items-center justify-center rounded-lg bg-black/80 text-white backdrop-blur-md border border-white/20 opacity-70 hover:opacity-100 transition-all duration-200 hover:bg-black hover:scale-105 shadow-xl cursor-pointer"
-              onclick={(e) => {
-                e.stopPropagation();
-                frameBox?.focus();
-                fullscreenFrame();
-              }}
-              title={isFullscreen ? "Exit Fullscreen (F)" : "Continuous Fullscreen (F)"}
-            >
-              {#if isFullscreen}
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-3.5 w-3.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25" />
-                </svg>
-              {:else}
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-3.5 w-3.5">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
                 </svg>
               {/if}
@@ -1527,7 +1506,8 @@
                 bind:this={playerFrame}
                 src={serverEmbedUrls.embed_animekai}
                 title="{animeTitle} - {episodeLabel}"
-                class="h-full w-full border-0"
+                class="h-full w-full border-0 overflow-hidden"
+                scrolling="no"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 allowfullscreen
                 onload={() => {
@@ -1560,7 +1540,8 @@
                       bind:this={playerFrame}
                       src={animixUrl}
                       title="{animeTitle} - {episodeLabel}"
-                      class="h-full w-full border-0"
+                      class="h-full w-full border-0 overflow-hidden"
+                      scrolling="no"
                       referrerpolicy="no-referrer"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                       allowfullscreen
@@ -1640,7 +1621,8 @@
                       bind:this={playerFrame}
                       src={server4Url}
                       title="{animeTitle} - {episodeLabel}"
-                      class="h-full w-full border-0"
+                      class="h-full w-full border-0 overflow-hidden"
+                      scrolling="no"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                       allowfullscreen
                       onload={() => {
@@ -1669,9 +1651,104 @@
           </div>
         </div>
 
+        <!-- Mobile Now Playing + Episode Nav Bar (standard mobile streaming layout: right under player) -->
+        <div class="md:hidden px-3 flex flex-col gap-2.5">
+          <!-- Thumb-friendly Episode Nav + Primary Actions -->
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={!prevEpisode}
+                class="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-border/80 bg-card/80 px-3 py-1.5 text-xs font-semibold text-foreground transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+                onclick={() => prevEpisode && goToEpisode(prevEpisode.episode_number)}
+                title="Previous Episode"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-3.5 w-3.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
+                </svg>
+                <span>Prev</span>
+              </button>
+              <button
+                type="button"
+                disabled={!nextEpisode}
+                class="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-primary/40 bg-primary/15 px-3 py-1.5 text-xs font-bold text-primary transition-all active:scale-95 disabled:opacity-40 disabled:pointer-events-none"
+                onclick={() => nextEpisode && goToEpisode(nextEpisode.episode_number)}
+                title="Next Episode"
+              >
+                <span>Next</span>
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="h-3.5 w-3.5">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                class="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-1.5 text-xs font-bold text-emerald-400 transition-all active:scale-95"
+                onclick={() => void markWatched()}
+                title="Mark this episode watched and proceed to next"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
+                  <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clip-rule="evenodd" />
+                </svg>
+                <span>Watched</span>
+              </button>
+              <a
+                href={serverEmbedUrls[selectedServer]}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-[38px] items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/15 px-2.5 py-1.5 text-xs font-bold text-sky-400 transition-all active:scale-95"
+                title="Open player full-page in a new tab"
+                aria-label="Download or open stream in new tab"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-4 w-4">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                </svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- Compact Title & Metadata (no redundant title/episode duplication) -->
+          <div class="rounded-xl border border-border/60 bg-card/60 px-3 py-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <a
+                href="#/anime/{animeId}"
+                class="min-w-0 flex-1 text-sm font-black leading-snug text-white hover:text-primary transition-colors line-clamp-2"
+              >
+                {animeTitle}
+              </a>
+              <span class="shrink-0 rounded-md border border-primary/30 bg-primary/20 px-2 py-0.5 text-[11px] font-extrabold text-primary">
+                EP {episodeId}
+              </span>
+            </div>
+
+            {#if currentEpisode?.title && currentEpisode.title !== `Episode ${episodeId}`}
+              <p class="mt-0.5 truncate text-xs font-medium text-slate-300">
+                {currentEpisode.title}
+              </p>
+            {/if}
+
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+              <span class="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                SUB
+              </span>
+              {#if anime.format}
+                <span class="font-semibold uppercase">{anime.format}</span>
+              {/if}
+              {#if currentEpisode?.air_date}
+                <span>· {formatAirDate(currentEpisode.air_date)}</span>
+              {/if}
+              {#if anime.episode_duration}
+                <span>· ~{anime.episode_duration}m</span>
+              {/if}
+            </div>
+          </div>
+        </div>
+
         <!-- Under-Player Controls & Server Switcher Dock -->
         <div
-          class="flex flex-col gap-2.5 rounded-2xl border border-border/70 bg-card/70 p-3 sm:p-3.5 backdrop-blur-xl shadow-md"
+          class="mx-3 sm:mx-0 flex flex-col gap-2.5 rounded-xl sm:rounded-2xl border border-border/70 bg-card/70 p-3 sm:p-3.5 backdrop-blur-xl shadow-md"
         >
           {#if fallbackNotice}
             <div class="flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300">
@@ -1686,75 +1763,91 @@
             </div>
           {/if}
           <!-- Top Dock Row: Video Servers and Viewing Utilities -->
-          <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2.5 sm:gap-3">
             <!-- Video Servers Selector -->
-            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-bold text-foreground pr-1"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 20 20"
-                  fill="currentColor"
-                  class="h-3.5 w-3.5 text-primary"
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="inline-flex items-center gap-1.5 text-xs font-bold text-foreground"
                 >
-                  <path
-                    d="M4.464 3.162A2 2 0 0 1 6.28 2h7.44a2 2 0 0 1 1.816 1.162l1.968 4.29A2 2 0 0 1 17.5 8.442V15a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.442a2 2 0 0 1-.004-.99l1.968-4.29ZM14.75 9a.75.75 0 0 0-.75.75v.008a.75.75 0 0 0 .75.75h.008a.75.75 0 0 0 .75-.75V9.75a.75.75 0 0 0-.75-.75h-.008ZM12 9.75A.75.75 0 0 1 12.75 9h.008a.75.75 0 0 1 .75.75v.008a.75.75 0 0 1-.75.75H12.75A.75.75 0 0 1 12 9.75v-.008Z"
-                  />
-                </svg>
-                Video Servers:
-              </span>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    class="h-3.5 w-3.5 text-primary"
+                  >
+                    <path
+                      d="M4.464 3.162A2 2 0 0 1 6.28 2h7.44a2 2 0 0 1 1.816 1.162l1.968 4.29A2 2 0 0 1 17.5 8.442V15a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V8.442a2 2 0 0 1-.004-.99l1.968-4.29ZM14.75 9a.75.75 0 0 0-.75.75v.008a.75.75 0 0 0 .75.75h.008a.75.75 0 0 0 .75-.75V9.75a.75.75 0 0 0-.75-.75h-.008ZM12 9.75A.75.75 0 0 1 12.75 9h.008a.75.75 0 0 1 .75.75v.008a.75.75 0 0 1-.75.75H12.75A.75.75 0 0 1 12 9.75v-.008Z"
+                    />
+                  </svg>
+                  <span class="sm:hidden">Servers</span>
+                  <span class="hidden sm:inline">Video Servers:</span>
+                </span>
 
-              {#if malId !== null}
+                <!-- Mobile-only Player Options toggle -->
                 <button
                   type="button"
-                  class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
-                  'embed_animekai'
+                  class="sm:hidden inline-flex items-center gap-1 rounded-lg border border-border/80 bg-background/50 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
+                  onclick={() => (mobileOptionsOpen = !mobileOptionsOpen)}
+                  aria-expanded={mobileOptionsOpen}
+                >
+                  <span>{mobileOptionsOpen ? "Hide Options ▴" : "Player Options ▾"}</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-4 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
+                {#if malId !== null}
+                  <button
+                    type="button"
+                    class="min-h-[34px] sm:min-h-0 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
+                    'embed_animekai'
+                      ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
+                      : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                    onclick={() => setServer("embed_animekai")}
+                  >
+                    Server 1
+                  </button>
+                {/if}
+
+                <button
+                  type="button"
+                  class="min-h-[34px] sm:min-h-0 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
+                  'embed_animix'
                     ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
                     : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                  onclick={() => setServer("embed_animekai")}
+                  onclick={() => setServer("embed_animix")}
+                  title="AniWaves (aniwaves.tv) - Multi-Layer Ad Blocked"
                 >
-                  Server 1
+                  Server 2
                 </button>
-              {/if}
 
-              <button
-                type="button"
-                class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
-                'embed_animix'
-                  ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
-                  : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                onclick={() => setServer("embed_animix")}
-                title="AniWaves (aniwaves.tv) - Multi-Layer Ad Blocked"
-              >
-                Server 2
-              </button>
+                <button
+                  type="button"
+                  class="min-h-[34px] sm:min-h-0 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
+                  'native_resolver'
+                    ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
+                    : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                  onclick={() => setServer("native_resolver")}
+                >
+                  Server 3
+                </button>
 
-              <button
-                type="button"
-                class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
-                'native_resolver'
-                  ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
-                  : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                onclick={() => setServer("native_resolver")}
-              >
-                Server 3
-              </button>
+                <button
+                  type="button"
+                  class="min-h-[34px] sm:min-h-0 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
+                  'embed_vidsrc_cc'
+                    ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
+                    : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                  onclick={() => setServer("embed_vidsrc_cc")}
+                  title="9Anime (9anime.si) - Multi-Layer Ad Blocked"
+                >
+                  Server 4
+                </button>
+              </div>
 
-              <button
-                type="button"
-                class="rounded-lg px-2.5 py-1 text-xs font-bold transition-all {selectedServer ===
-                'embed_vidsrc_cc'
-                  ? 'bg-primary text-primary-foreground shadow-sm ring-1 ring-primary/40'
-                  : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                onclick={() => setServer("embed_vidsrc_cc")}
-                title="9Anime (9anime.si) - Multi-Layer Ad Blocked"
-              >
-                Server 4
-              </button>
-
-              <!-- Quick-access automation toggles (mirrored from Settings) -->
-              <span class="mx-1 h-5 w-px bg-border/70"></span>
+              <!-- Quick-access automation toggles (always shown on sm+, collapsible on mobile) -->
+              <span class="hidden sm:inline mx-1 h-5 w-px bg-border/70"></span>
+              <div class="{mobileOptionsOpen ? 'grid grid-cols-2' : 'hidden'} sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all {settings
@@ -1830,11 +1923,13 @@
                 </svg>
                 <span>Auto-Fullscreen</span>
               </button>
+              </div>
             </div>
 
             <!-- View Modes & Player Actions -->
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5">
               {#if usesAnichiBridge}
+                <div class="grid grid-cols-3 sm:flex items-center gap-1.5">
                 <!-- Quick Rewind 10s button -->
                 <button
                   type="button"
@@ -1876,12 +1971,14 @@
                     <path d="M5.055 7.06C3.805 6.347 2.25 7.25 2.25 8.69v8.122c0 1.44 1.555 2.343 2.805 1.628l7.108-4.061c1.26-.72 1.26-2.536 0-3.256L5.055 7.06zM12.805 7.06C11.555 6.347 10 7.25 10 8.69v8.122c0 1.44 1.555 2.343 2.805 1.628l7.108-4.061c1.26-.72 1.26-2.536 0-3.256L12.805 7.06z" />
                   </svg>
                 </button>
+                </div>
               {/if}
 
-              <!-- Expand / Theater Mode -->
+              <div class="{mobileOptionsOpen ? 'grid grid-cols-2' : 'hidden'} sm:flex sm:flex-wrap items-center gap-1.5">
+              <!-- Expand / Theater Mode (Desktop only: no sidebar on mobile) -->
               <button
                 type="button"
-                class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all {isTheaterMode
+                class="hidden lg:inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all {isTheaterMode
                   ? 'border border-primary/40 bg-primary/20 text-primary'
                   : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
                 onclick={() => (isTheaterMode = !isTheaterMode)}
@@ -1988,14 +2085,15 @@
                   <span>Skip Setup</span>
                 </button>
               {/if}
+              </div>
             </div>
           </div>
 
-          <!-- Bottom Dock Row: Mark Watched, Download & Help -->
+          <!-- Bottom Dock Row: Mark Watched, Download & Help (actions promoted above on mobile) -->
           <div
             class="flex flex-wrap items-center justify-between gap-2.5 border-t border-border/50 pt-2 text-xs"
           >
-            <div class="flex items-center gap-2">
+            <div class="hidden md:flex items-center gap-2">
               <button
                 type="button"
                 class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 font-bold text-emerald-400 transition-all hover:bg-emerald-500/25 active:scale-95"
@@ -2052,7 +2150,7 @@
         <!-- Skip Setup Panel -->
         {#if skipSetupOpen && selectedServer === "embed_animekai"}
           <div
-            class="flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/60 p-3.5 text-xs shadow-sm backdrop-blur"
+            class="mx-3 sm:mx-0 flex flex-wrap items-center gap-2 rounded-xl sm:rounded-2xl border border-border/70 bg-card/60 p-3.5 text-xs shadow-sm backdrop-blur"
           >
             <span class="font-bold text-foreground"
               >Your skip data (applies to whole series):</span
@@ -2108,11 +2206,11 @@
       <aside
         class="{isTheaterMode
           ? 'w-full'
-          : 'lg:col-span-4 xl:col-span-4 2xl:col-span-3'} flex flex-col"
+          : 'lg:col-span-4 xl:col-span-4 2xl:col-span-3'} px-3 sm:px-0 flex flex-col"
         aria-label="Episodes list"
       >
         <div
-          class="flex flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/75 shadow-xl backdrop-blur-xl h-[560px] lg:h-[620px] transition-all"
+          class="flex flex-col overflow-hidden rounded-xl sm:rounded-2xl border border-border/80 bg-card/75 shadow-xl backdrop-blur-xl h-[380px] sm:h-[480px] lg:h-[620px] transition-all"
         >
           <!-- Sidebar Header -->
           <div
@@ -2401,7 +2499,7 @@
 
     <!-- Quick Anime Overview Card Below Player & Sidebar -->
     <section
-      class="relative overflow-hidden rounded-2xl border border-border/70 bg-card/60 p-4 sm:p-6 backdrop-blur-xl shadow-lg"
+      class="mx-3 sm:mx-0 relative overflow-hidden rounded-xl sm:rounded-2xl border border-border/70 bg-card/60 p-4 sm:p-6 backdrop-blur-xl shadow-lg"
     >
       <div class="flex flex-col sm:flex-row gap-5 items-start">
         {#if anime.cover_image}

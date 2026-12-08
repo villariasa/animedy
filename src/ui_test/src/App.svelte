@@ -236,7 +236,11 @@
     </nav>
   </header>
 
-  <main class="mx-auto w-full max-w-[1480px] sm:max-w-none flex-1 px-4 sm:px-0 py-8">
+  <main
+    class="mx-auto w-full flex-1 {router.current.name === 'watch'
+      ? 'max-w-none px-0 py-0 sm:py-4'
+      : 'max-w-[1480px] sm:max-w-none px-4 sm:px-0 py-8'}"
+  >
     {#if router.current.name === "home"}
       <Home />
     {:else if router.current.name === "anime"}
