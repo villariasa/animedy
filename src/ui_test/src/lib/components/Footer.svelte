@@ -41,7 +41,8 @@
   };
 </script>
 
-<footer class="relative overflow-hidden border-t border-white/10 bg-[#0b0a10] text-slate-300">
+<div class="snow-ridge">
+<footer class="relative overflow-hidden border-t border-white/10 bg-[#0b0a10] text-slate-300 frost-corners">
   <!-- Subtle purple corner accents -->
   <div
     class="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-primary/15 blur-3xl"
@@ -222,6 +223,7 @@
     </div>
   </div>
 </footer>
+</div>
 
 {#if activeTab}
   <div

@@ -67,3 +67,44 @@ body {
      aspect ratios). */
   contain-intrinsic-size: auto 320px;
 }
+
+/* Winter frost & snow-drift accents */
+.snow-ridge {
+  position: relative;
+}
+
+.snow-ridge::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 10px;
+  right: 10px;
+  height: 7px;
+  pointer-events: none;
+  z-index: 2;
+  background-repeat: repeat-x;
+  background-size: 160px 7px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 7' preserveAspectRatio='none'%3E%3Cpath d='M0,6 C10,6 14,1.5 26,2.2 C36,2.8 40,5 52,3.4 C64,1.8 70,0.8 84,2.4 C96,3.8 104,1.2 118,2.2 C130,3 138,1.4 148,2.8 C154,3.6 157,5.2 160,6 L160,7 L0,7 Z' fill='%23e8f2ff' fill-opacity='0.92'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 3px rgba(190, 222, 255, 0.35));
+}
+
+.frost-corners {
+  position: relative;
+}
+
+.frost-corners::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(120px 64px at 100% 0%, rgba(220, 238, 255, 0.24), rgba(185, 218, 255, 0.08) 45%, transparent 75%),
+    radial-gradient(96px 52px at 0% 0%, rgba(220, 238, 255, 0.16), rgba(185, 218, 255, 0.05) 45%, transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.88  0 0 0 0 0.94  0 0 0 0 1  0 0 0 0.32 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23f)'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(145px 80px at 100% 0%, #000 10%, transparent 78%),
+    radial-gradient(110px 65px at 0% 0%, #000 5%, transparent 72%);
+  -webkit-mask-image: radial-gradient(145px 80px at 100% 0%, #000 10%, transparent 78%),
+    radial-gradient(110px 65px at 0% 0%, #000 5%, transparent 72%);
+}

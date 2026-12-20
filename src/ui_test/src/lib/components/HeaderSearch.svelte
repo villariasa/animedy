@@ -203,7 +203,7 @@
       </button>
     {/if}
 
-    <div class="relative flex-1 flex items-center min-w-0">
+    <div class="relative flex-1 flex items-center min-w-0 rounded-full snow-ridge frost-corners">
       <!-- Search Icon -->
       <span class="pointer-events-none absolute left-3 flex items-center text-muted-foreground/70">
         {#if searching}
