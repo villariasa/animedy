@@ -485,10 +485,15 @@
     }
   }
 
+  function isFrameFullscreen(): boolean {
+    const fs = document.fullscreenElement;
+    return Boolean(frameBox && fs && (fs === frameBox || frameBox.contains(fs)));
+  }
+
   // Fullscreen event listener to sync state across episodes
   $effect(() => {
     const handleFsChange = () => {
-      isFullscreen = document.fullscreenElement !== null;
+      isFullscreen = isFrameFullscreen();
       syncOrientationToFullscreen();
     };
     const handleKeydown = (e: KeyboardEvent) => {
@@ -522,7 +527,7 @@
     // player stage itself (not anywhere on the page — a global listener here
     // would re-enter fullscreen on every unrelated click, trapping the user).
     const handleFirstGesture = () => {
-      if (settings.current.auto_fullscreen && !document.fullscreenElement) {
+      if (settings.current.auto_fullscreen && !isFrameFullscreen()) {
         void frameBox?.requestFullscreen().catch(() => undefined);
       }
     };
@@ -561,7 +566,7 @@
 
   // User-gesture fullscreen for the frame itself
   function fullscreenFrame(): void {
-    if (document.fullscreenElement) {
+    if (isFrameFullscreen()) {
       void document.exitFullscreen().catch(() => undefined);
     } else {
       void frameBox?.requestFullscreen().catch(() => undefined);
@@ -1068,7 +1073,7 @@
 
   function goToEpisode(epNum: number): void {
     router.go(`/watch/${animeId}/${epNum}`);
-    if (settings.current.auto_fullscreen && !document.fullscreenElement) {
+    if (settings.current.auto_fullscreen && !isFrameFullscreen()) {
       void frameBox?.requestFullscreen().catch(() => undefined);
     }
   }

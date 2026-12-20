@@ -1,7 +1,7 @@
 /* Animedy service worker — offline app-shell caching.
  * API responses are POST-only and are NOT cached here; offline data
  * lives in the IndexedDB layer (T5.7). */
-const CACHE_NAME = "animedy-shell-v3";
+const CACHE_NAME = "animedy-shell-v4";
 const SHELL_URLS = [
   "/",
   "/manifest.webmanifest",

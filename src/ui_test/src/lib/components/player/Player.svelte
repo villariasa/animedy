@@ -175,8 +175,13 @@
     speed = s;
   }
 
+  function isContainerFullscreen(): boolean {
+    const fs = document.fullscreenElement;
+    return Boolean(container && fs && (fs === container || container.contains(fs)));
+  }
+
   async function toggleFullscreen(): Promise<void> {
-    if (document.fullscreenElement) {
+    if (isContainerFullscreen()) {
       await document.exitFullscreen().catch(() => undefined);
     } else if (container) {
       await container.requestFullscreen().catch(() => undefined);
@@ -553,7 +558,7 @@
   function onPlayEvent(): void {
     playing = true;
     pokeControls();
-    if (autoFullscreen && !autoFullscreenDone && !document.fullscreenElement) {
+    if (autoFullscreen && !autoFullscreenDone && !isContainerFullscreen()) {
       autoFullscreenDone = true;
       void toggleFullscreen();
     }
@@ -561,7 +566,7 @@
 
   $effect(() => {
     const handler = () => {
-      fullscreen = document.fullscreenElement !== null;
+      fullscreen = isContainerFullscreen();
     };
     document.addEventListener("fullscreenchange", handler);
     window.addEventListener("keydown", onKeydown);
