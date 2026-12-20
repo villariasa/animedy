@@ -103,6 +103,6 @@
 
 <canvas
   bind:this={canvas}
-  class="pointer-events-none fixed inset-0 z-30 h-full w-full"
+  class="pointer-events-none fixed inset-0 z-10 h-full w-full"
   aria-hidden="true"
 ></canvas>

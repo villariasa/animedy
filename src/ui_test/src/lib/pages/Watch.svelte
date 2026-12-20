@@ -1427,7 +1427,7 @@
             onclick={() => {
               frameBox?.focus();
             }}
-            class="player-stage-box relative aspect-video w-full overflow-hidden rounded-none sm:rounded-2xl border-y sm:border border-border/80 bg-black shadow-2xl sm:ring-1 sm:ring-white/10 group focus:outline-none"
+            class="player-stage-box relative z-20 aspect-video w-full overflow-hidden rounded-none sm:rounded-2xl border-y sm:border border-border/80 bg-black shadow-2xl sm:ring-1 sm:ring-white/10 group focus:outline-none"
           >
             <!-- Auto-Fullscreen prompt banner if browser blocked silent auto-fullscreen -->
             {#if settings.current.auto_fullscreen && !isFullscreen}
