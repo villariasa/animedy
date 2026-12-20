@@ -19,6 +19,7 @@
     ontimeupdate,
     onpausesave,
     onfullscreen,
+    onspeedchange,
     onerror,
     autoPlay = $bindable(false),
     autoNext = $bindable(false),
@@ -45,6 +46,7 @@
     ontimeupdate?: (currentTime: number, duration: number) => void;
     onpausesave?: () => void;
     onfullscreen?: () => void;
+    onspeedchange?: (speed: number) => void;
     onerror?: (message: string) => void;
     autoPlay?: boolean;
     autoNext?: boolean;
@@ -173,6 +175,7 @@
       video.playbackRate = s;
     }
     speed = s;
+    onspeedchange?.(s);
   }
 
   function isContainerFullscreen(): boolean {

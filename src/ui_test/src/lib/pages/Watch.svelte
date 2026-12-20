@@ -4,8 +4,9 @@
     buildEpisodes,
     getAnimeDetails,
     getEpisodeMedia,
+    getFranchise,
   } from "$lib/api/anilist";
-  import type { AnimeDetails, EpisodeListItem } from "$lib/api/types";
+  import type { AnimeDetails, EpisodeListItem, FranchiseEntry } from "$lib/api/types";
   import { getSkipSegments } from "$lib/api/aniskip";
   import { getCached, putCached } from "$lib/db/local";
   import {
@@ -39,6 +40,26 @@
   let isSynopsisExpanded = $state(false);
   let mobileOptionsOpen = $state(false);
   let watchedEpisodeNumbers = $state<Set<number>>(new Set());
+  let franchise = $state<FranchiseEntry[]>([]);
+  let resumeToast = $state<string | null>(null);
+  let resumeToastTimer: ReturnType<typeof setTimeout> | undefined;
+  let upNextDismissed = $state(false);
+  let upNextRemaining = $state<number | null>(null);
+  let seasonEndVisible = $state(false);
+
+  const bingeMode = $derived(
+    settings.current.auto_skip_intro &&
+      settings.current.auto_skip_outro &&
+      settings.current.auto_next &&
+      settings.current.auto_fullscreen
+  );
+
+  const nextFranchiseEntry = $derived.by(() => {
+    if (franchise.length < 2) return null;
+    const idx = franchise.findIndex((entry) => entry.anime_id === animeId);
+    if (idx === -1 || idx + 1 >= franchise.length) return null;
+    return franchise[idx + 1];
+  });
 
   const DRAWER_CHUNK_SIZE = 50;
 
@@ -590,8 +611,51 @@
   function toggleAutoFullscreen(): void {
     const next = !settings.current.auto_fullscreen;
     void settings.save({ auto_fullscreen: next });
-    if (next && !document.fullscreenElement) {
+    if (next && !isFrameFullscreen()) {
       void frameBox?.requestFullscreen().catch(() => undefined);
+    }
+  }
+
+  function toggleBingeMode(): void {
+    const next = !bingeMode;
+    void settings.save({
+      auto_skip_intro: next,
+      auto_skip_outro: next,
+      auto_next: next,
+      auto_fullscreen: next,
+    });
+    sendSkipData();
+    if (next && !isFrameFullscreen()) {
+      void frameBox?.requestFullscreen().catch(() => undefined);
+    }
+  }
+
+  function formatResumeTime(seconds: number): string {
+    const total = Math.max(0, Math.floor(seconds));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${mins}:${pad(secs)}`;
+  }
+
+  function showResumeToast(seconds: number): void {
+    clearTimeout(resumeToastTimer);
+    resumeToast = `Resumed at ${formatResumeTime(seconds)}`;
+    resumeToastTimer = setTimeout(() => {
+      resumeToast = null;
+    }, 3400);
+  }
+
+  function updateEndOfEpisodeCards(time: number, dur: number): void {
+    if (dur <= 90 || upNextDismissed) return;
+    const remaining = Math.max(0, Math.ceil(dur - time));
+    if (nextEpisode && settings.current.auto_next && remaining <= 15 && remaining > 0) {
+      upNextRemaining = remaining;
+      seasonEndVisible = false;
+    } else if (!nextEpisode && remaining <= 18) {
+      upNextRemaining = null;
+      seasonEndVisible = true;
     }
   }
 
@@ -761,6 +825,8 @@
       // Same container, new src → fullscreen (ours) survives the switch.
       goToEpisode(nextEpisode.episode_number);
       maybeAutoFullscreen();
+    } else if (!nextEpisode) {
+      seasonEndVisible = true;
     }
   }
 
@@ -804,7 +870,9 @@
       if (msg.event === "PLAYER_READY") {
         sendSkipData();
         if (resumePos > 30) {
-          sendToPlayer({ cmd: "SEEK", value: resumePos });
+          const seekTarget = resumePos;
+          sendToPlayer({ cmd: "SEEK", value: seekTarget });
+          showResumeToast(seekTarget);
           resumePos = 0;
         }
         if (settings.current.autoplay) {
@@ -815,6 +883,7 @@
         const dur = Number(msg.duration) || (realDur > 0 ? realDur : 0);
 
         if (dur > 0) {
+          updateEndOfEpisodeCards(time, dur);
           // 1. Detect player looping or resetting to 0:00 after reaching the end
           const isVideoLoopedOrReset =
             !endedFired &&
@@ -915,10 +984,14 @@
 
   async function loadEpisode(aId: number, epNum: number): Promise<void> {
     const isSameAnime = anime !== null && anime.id === aId;
+    upNextDismissed = false;
+    upNextRemaining = null;
+    seasonEndVisible = false;
 
     if (!isSameAnime) {
       loading = true;
       error = null;
+      franchise = [];
     } else {
       streamLoading = true;
     }
@@ -928,6 +1001,11 @@
 
       if (!isSameAnime) {
         anime = await getAnimeDetails(aId);
+        void getFranchise(aId).then((f) => {
+          franchise = f;
+        }).catch(() => {
+          franchise = [];
+        });
         episodes = buildEpisodes(anime);
         if (episodes.length > 0 && epNum > episodes.length) {
           router.go(`/watch/${aId}/${episodes.length}`);
@@ -1068,6 +1146,8 @@
     if (settings.current.auto_next && nextEpisode) {
       goToEpisode(nextEpisode.episode_number);
       maybeAutoFullscreen();
+    } else if (!nextEpisode) {
+      seasonEndVisible = true;
     }
   }
 
@@ -1413,6 +1493,14 @@
       >
         <!-- Video Player Box (Properly contained, not blown up full screen before fullscreen!) -->
         <div class="relative">
+          {#if anime?.cover_image}
+            <!-- Subtle Ambilight glow behind the player stage -->
+            <div
+              class="pointer-events-none absolute -inset-3 sm:-inset-5 -z-10 rounded-3xl bg-cover bg-center blur-3xl transition-opacity duration-700 {isCinemaMode ? 'opacity-50' : 'opacity-28'}"
+              style="background-image: url('{anime.cover_image}')"
+              aria-hidden="true"
+            ></div>
+          {/if}
           <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_tabindex a11y_no_noninteractive_element_interactions -->
           <div
             bind:this={frameBox}
@@ -1587,9 +1675,13 @@
                       autoFullscreen={settings.current.auto_fullscreen}
                       autoPlay={settings.current.autoplay}
                       autoNext={settings.current.auto_next}
+                      initialSpeed={settings.current.playback_speed}
+                      initialVolume={settings.current.volume}
+                      onspeedchange={(s) => void settings.save({ playback_speed: s })}
                       onprev={() => prevEpisode && goToEpisode(prevEpisode.episode_number)}
                       onnext={() => nextEpisode && goToEpisode(nextEpisode.episode_number)}
                       ontimeupdate={(cur, dur) => {
+                        updateEndOfEpisodeCards(cur, dur);
                         if (dur > 0 && cur / dur >= 0.7) {
                           prefetchNextEpisodeStream();
                         }
@@ -1638,6 +1730,111 @@
                   {/if}
                 {/if}
               {/key}
+            {/if}
+
+            {#if resumeToast}
+              <div
+                class="pointer-events-none absolute bottom-14 left-3 z-30 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-black/85 px-3 py-1.5 text-xs font-semibold text-white shadow-xl backdrop-blur-md"
+                role="status"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-primary"></span>
+                <span>{resumeToast}</span>
+              </div>
+            {/if}
+
+            {#if upNextRemaining !== null && nextEpisode && !upNextDismissed}
+              <div
+                class="absolute bottom-14 right-3 z-30 flex flex-col gap-2 rounded-2xl border border-white/15 bg-black/90 p-3.5 text-white shadow-2xl backdrop-blur-md max-w-[260px]"
+                role="dialog"
+                aria-label="Up Next"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-primary">
+                      Up Next in {upNextRemaining}s
+                    </p>
+                    <p class="truncate text-xs font-bold text-white">
+                      Ep {nextEpisode.episode_number}{nextEpisode.title ? ` — ${nextEpisode.title}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                    onclick={() => {
+                      upNextDismissed = true;
+                      upNextRemaining = null;
+                    }}
+                    aria-label="Dismiss Up Next"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
+                      <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                    </svg>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="w-full rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow hover:bg-primary/90 active:scale-95 transition-all cursor-pointer"
+                  onclick={() => goToEpisode(nextEpisode.episode_number)}
+                >
+                  Watch Now
+                </button>
+              </div>
+            {:else if seasonEndVisible && !nextEpisode && !upNextDismissed}
+              <div
+                class="absolute bottom-14 right-3 z-30 flex flex-col gap-2 rounded-2xl border border-white/15 bg-black/90 p-3.5 text-white shadow-2xl backdrop-blur-md max-w-[280px]"
+                role="dialog"
+                aria-label="Season Complete"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                      Season Complete
+                    </p>
+                    <p class="truncate text-xs font-bold text-white">
+                      {nextFranchiseEntry ? `Next: ${nextFranchiseEntry.title}` : "What would you like to watch next?"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    class="rounded-md p-1 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+                    onclick={() => {
+                      upNextDismissed = true;
+                      seasonEndVisible = false;
+                    }}
+                    aria-label="Dismiss"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
+                      <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="flex gap-1.5">
+                  {#if nextFranchiseEntry}
+                    <button
+                      type="button"
+                      class="flex-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow hover:bg-primary/90 active:scale-95 transition-all cursor-pointer"
+                      onclick={() => router.go(`/watch/${nextFranchiseEntry.anime_id}/1`)}
+                    >
+                      Continue Sequel
+                    </button>
+                  {:else}
+                    <button
+                      type="button"
+                      class="flex-1 rounded-xl bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground shadow hover:bg-primary/90 active:scale-95 transition-all cursor-pointer"
+                      onclick={() => router.go("/mylist")}
+                    >
+                      My List
+                    </button>
+                  {/if}
+                  <button
+                    type="button"
+                    class="rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 transition-all cursor-pointer"
+                    onclick={() => router.go(`/anime/${animeId}`)}
+                  >
+                    Details
+                  </button>
+                </div>
+              </div>
             {/if}
 
             {#if slowCountdown !== null && !serverReady}
@@ -1853,6 +2050,20 @@
               <!-- Quick-access automation toggles (always shown on sm+, collapsible on mobile) -->
               <span class="hidden sm:inline mx-1 h-5 w-px bg-border/70"></span>
               <div class="{mobileOptionsOpen ? 'grid grid-cols-2' : 'hidden'} sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all {bingeMode
+                  ? 'border border-primary/50 bg-primary/20 text-primary shadow-sm'
+                  : 'border border-border/80 text-muted-foreground hover:bg-accent hover:text-foreground'}"
+                onclick={toggleBingeMode}
+                title="1-Click Binge Mode: toggles Auto-Skip, Auto-Next, and Auto-Fullscreen together"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="h-3.5 w-3.5">
+                  <path d="M11.983 1.907a.75.75 0 0 0-1.292-.657l-8.5 9.5A.75.75 0 0 0 2.75 12h6.572l-1.305 6.093a.75.75 0 0 0 1.292.657l8.5-9.5A.75.75 0 0 0 17.25 8h-6.572l1.305-6.093Z" />
+                </svg>
+                <span>Binge Mode</span>
+              </button>
+
               <button
                 type="button"
                 class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all {settings

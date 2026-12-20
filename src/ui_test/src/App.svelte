@@ -39,6 +39,25 @@
 
   let isSearchActive = $state(false);
   let isMobileMenuOpen = $state(false);
+  let isPwaStandalone = $state(false);
+  let isDocFullscreen = $state(false);
+
+  $effect(() => {
+    if (typeof window === "undefined") return;
+    isPwaStandalone =
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    isDocFullscreen = Boolean(document.fullscreenElement);
+    const onFsChange = () => {
+      isDocFullscreen = Boolean(document.fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  });
+
+  function enterPwaFullscreen(): void {
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  }
 
   // Presence heartbeat (guests included) + token revalidation on startup.
   // Signed-in: also merge episode progress with the cloud so watching on
@@ -210,6 +229,20 @@
       {/if}
 
       <span class="mx-1 h-5 w-px shrink-0 bg-border/70"></span>
+
+      {#if isPwaStandalone && !isDocFullscreen}
+        <button
+          type="button"
+          onclick={enterPwaFullscreen}
+          class="inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+          title="Enter Fullscreen"
+          aria-label="Enter Fullscreen"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-4 w-4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+          </svg>
+        </button>
+      {/if}
 
       <MoreMenu />
     </nav>
